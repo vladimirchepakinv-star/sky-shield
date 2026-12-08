@@ -1,14 +1,16 @@
 'use strict';
 // ================= Речевой информатор (РИ) + руководитель полётов (РП) =================
 // Озвучка: если в voice/ru/<id>.mp3 (и voice/en/<id>.mp3) лежат файлы — играют они (проверяется автоматически).
-// Иначе говорит синтезатор речи браузера: РИ («Рита») — женский голос, РП — мужской.
+// Иначе говорит синтезатор речи браузера. Только бортовой речевой информатор («Рита»), женский голос.
 let VOICE_FILES = false;
+// Фразы, для которых есть записанные mp3 в voice/ru/. Остальные в режиме файлов молчат (текст на экране остаётся).
+const VOICE_REC = new Set(['alt','eject','bounds','behind','aoa','autoOn','cobra','eng1','engL','engR','ext','fire1','fireL','fireR','fuel','gearDown','gearSpeed','gearUp','gearUpWarn','gearWarn','hit','hydro','lock','missileB','missileF','missileL','missileR','noAmmo','noFlr','noMsl','overg','overheat','rollFail','speed','wing']);
 // who: 'ri' — бортовой речевой информатор, 'rp' — руководитель полётов (земля)
 // pr — приоритет (больше = важнее, перебивает), cd — пауза перед повтором, сек
 const VOICE = {
-  alt: { who: 'ri', pr: 9, cd: 3.5, ru: 'Опасная высота. Опасная высота', en: 'Altitude! Pull up' },
+  alt: { who: 'ri', pr: 9, cd: 3.5, ru: 'Опасная высота', en: 'Altitude. Altitude' },
   speed: { who: 'ri', pr: 5, cd: 7, ru: 'Скорость мала', en: 'Speed low' },
-  aoa: { who: 'ri', pr: 5, cd: 7, ru: 'Критический режим', en: 'Critical angle of attack' },
+  aoa: { who: 'ri', pr: 5, cd: 7, ru: 'Критический режим', en: 'Critical angle' },
   overg: { who: 'ri', pr: 4, cd: 7, ru: 'Перегрузка', en: 'Over-G' },
   fireL: { who: 'ri', pr: 8, cd: 6, ru: 'Пожар левого двигателя', en: 'Fire, left engine' },
   fireR: { who: 'ri', pr: 8, cd: 6, ru: 'Пожар правого двигателя', en: 'Fire, right engine' },
@@ -19,58 +21,28 @@ const VOICE = {
   hydro: { who: 'ri', pr: 6, cd: 9, ru: 'Отказ гидросистемы', en: 'Hydraulic failure' },
   wing: { who: 'ri', pr: 6, cd: 9, ru: 'Повреждение крыла', en: 'Wing damaged' },
   rollFail: { who: 'ri', pr: 7, cd: 8, ru: 'Отказ управления по крену', en: 'Roll control failure' },
-  autoOn: { who: 'ri', pr: 4, cd: 4, ru: 'Автоматический заход включён', en: 'Auto approach engaged' },
   fuel: { who: 'ri', pr: 5, cd: 11, ru: 'Утечка топлива', en: 'Fuel leak' },
-  hit: { who: 'ri', pr: 2, cd: 5, ru: 'Попадание', en: 'We are hit' },
-  missileB: { who: 'ri', pr: 9, cd: 3, ru: 'Ракета! Сзади', en: 'Missile, six o\'clock' },
-  missileF: { who: 'ri', pr: 9, cd: 3, ru: 'Ракета! Спереди', en: 'Missile, twelve o\'clock' },
-  missileL: { who: 'ri', pr: 9, cd: 3, ru: 'Ракета! Слева', en: 'Missile, left' },
-  missileR: { who: 'ri', pr: 9, cd: 3, ru: 'Ракета! Справа', en: 'Missile, right' },
-  lock: { who: 'ri', pr: 4, cd: 3, ru: 'Захват. Пуск разрешён', en: 'Lock. Clear to fire' },
+  hit: { who: 'ri', pr: 2, cd: 5, ru: 'Попадание', en: 'Hit' },
+  missileB: { who: 'ri', pr: 9, cd: 3, ru: 'Ракета сзади', en: 'Missile, behind' },
+  missileF: { who: 'ri', pr: 9, cd: 3, ru: 'Ракета спереди', en: 'Missile, ahead' },
+  missileL: { who: 'ri', pr: 9, cd: 3, ru: 'Ракета слева', en: 'Missile, left' },
+  missileR: { who: 'ri', pr: 9, cd: 3, ru: 'Ракета справа', en: 'Missile, right' },
+  behind: { who: 'ri', pr: 7, cd: 9, ru: 'Противник сзади', en: 'Bandit behind' },
+  lock: { who: 'ri', pr: 4, cd: 3, ru: 'Захват. Пуск разрешён', en: 'Lock' },
   noMsl: { who: 'ri', pr: 3, cd: 8, ru: 'Ракеты израсходованы', en: 'Missiles expended' },
   noFlr: { who: 'ri', pr: 3, cd: 8, ru: 'Ловушки израсходованы', en: 'Flares expended' },
+  noAmmo: { who: 'ri', pr: 4, cd: 8, ru: 'Снаряды израсходованы', en: 'Gun ammo expended' },
   overheat: { who: 'ri', pr: 3, cd: 6, ru: 'Перегрев пушки', en: 'Gun overheat' },
-  gloc: { who: 'rp', pr: 8, cd: 6, ru: 'Сокол-1, приём! Ответьте!', en: 'Falcon-1, come in! Respond!' },
-  cobra: { who: 'ri', pr: 6, cd: 3, ru: 'Кобра!', en: 'Cobra!' },
-  cobraOk: { who: 'rp', pr: 7, cd: 3, ru: 'Проскочил! Он перед тобой — атакуй!', en: 'He overshot! He\'s in front — engage!' },
-  approach: { who: 'rp', pr: 3, cd: 8, ru: 'Заход разрешаю, полоса свободна', en: 'Cleared to land, runway clear' },
   gearDown: { who: 'ri', pr: 4, cd: 2, ru: 'Шасси выпущено', en: 'Gear down' },
   gearUp: { who: 'ri', pr: 4, cd: 2, ru: 'Шасси убрано', en: 'Gear up' },
   gearWarn: { who: 'ri', pr: 7, cd: 6, ru: 'Выпусти шасси', en: 'Lower the gear' },
   gearUpWarn: { who: 'ri', pr: 3, cd: 15, ru: 'Убери шасси', en: 'Raise the gear' },
-  gearSpeed: { who: 'ri', pr: 4, cd: 4, ru: 'Скорость велика для шасси', en: 'Too fast for the gear' },
-  noAmmo: { who: 'ri', pr: 4, cd: 8, ru: 'Снаряды израсходованы', en: 'Gun ammo expended' },
-  wounded: { who: 'rp', pr: 7, cd: 8, ru: 'Сокол-1, ты ранен? Держись!', en: 'Falcon-1, are you hit? Hold on!' },
-  woundHeavy: { who: 'rp', pr: 8, cd: 10, ru: 'Сокол-1, держись! Тяни на точку!', en: 'Falcon-1, hang on! Head for home!' },
-  touchdown: { who: 'rp', pr: 5, cd: 3, ru: 'Посадку наблюдаю. Тормози', en: 'Touchdown confirmed. Brake' },
-  service: { who: 'rp', pr: 4, cd: 3, ru: 'Техники работают. Ремонт и перезарядка', en: 'Ground crew on it. Repair and rearm' },
-  serviceDone: { who: 'rp', pr: 5, cd: 3, ru: 'Сокол-1, борт готов. Взлёт разрешаю', en: 'Falcon-1, aircraft ready. Cleared for takeoff' },
-  aa: { who: 'rp', pr: 5, cd: 30, ru: 'ПВО аэродрома ведёт огонь', en: 'Airfield air defence engaging' },
-  hardLand: { who: 'rp', pr: 6, cd: 3, ru: 'Грубая посадка! Шасси повреждено', en: 'Hard landing! Gear damaged' },
-  belly: { who: 'rp', pr: 6, cd: 3, ru: 'Посадка на брюхо! Пожарные выехали', en: 'Belly landing! Fire crew rolling' },
-  mslMiss: { who: 'rp', pr: 6, cd: 3, ru: 'Ракета ушла мимо! Молодец!', en: 'Missile missed! Well done!' },
-  wingIn: { who: 'rp', pr: 4, cd: 5, ru: 'Звено на связи. Прикрываем', en: 'Flight is up. Covering you' },
-  wingDown: { who: 'rp', pr: 6, cd: 5, ru: 'Ведомый сбит! Катапультировался', en: 'Wingman down! He ejected' },
-  wingKill: { who: 'rp', pr: 3, cd: 4, ru: 'Ведомый: цель поражена', en: 'Wingman: target down' },
-  resupply: { who: 'rp', pr: 4, cd: 3, ru: 'Пополнение боезапаса доставлено', en: 'Resupply delivered' },
+  gearSpeed: { who: 'ri', pr: 4, cd: 4, ru: 'Скорость велика для шасси', en: 'Speed too high' },
+  autoOn: { who: 'ri', pr: 4, cd: 4, ru: 'Автоматический заход включён', en: 'Auto approach' },
+  cobra: { who: 'ri', pr: 6, cd: 3, ru: 'Кобра', en: 'Cobra' },
   ext: { who: 'ri', pr: 5, cd: 5, ru: 'Пожар потушен', en: 'Fire out' },
-  eject: { who: 'rp', pr: 10, cd: 5, ru: 'Сокол-1, катапультируйся!', en: 'Falcon-1, eject, eject!' },
-  start: { who: 'rp', pr: 3, cd: 1, ru: 'Сокол-1, я Земля. Выход в зону разрешаю', en: 'Falcon-1, this is Ground. Cleared into the area' },
-  wave: { who: 'rp', pr: 4, cd: 20, ru: 'Сокол-1, групповая цель. Атакуйте!', en: 'Falcon-1, group of bandits. Engage!' },
-  bomber: { who: 'rp', pr: 6, cd: 1, ru: 'Внимание! Бомбардировщик идёт на аэродром. Перехватить!', en: 'Attention! Bomber heading for the airfield. Intercept!' },
-  behind: { who: 'rp', pr: 7, cd: 9, ru: 'Сокол-1, противник сзади!', en: 'Falcon-1, bandit on your six!' },
-  kill_1: { who: 'rp', pr: 3, cd: 1.5, ru: 'Цель поражена', en: 'Target destroyed' },
-  kill_2: { who: 'rp', pr: 3, cd: 1.5, ru: 'Есть поражение!', en: 'Good kill!' },
-  kill_3: { who: 'rp', pr: 3, cd: 1.5, ru: 'Молодец, Сокол!', en: 'Nice shot, Falcon!' },
-  multi: { who: 'rp', pr: 4, cd: 3, ru: 'Отлично! Серия!', en: 'Excellent! Kill streak!' },
-  clear: { who: 'rp', pr: 4, cd: 1, ru: 'Воздух чист. Отличная работа, Сокол', en: 'Air is clear. Great work, Falcon' },
-  baseLost: { who: 'rp', pr: 9, cd: 1, ru: 'Аэродром уничтожен. Задание провалено', en: 'Airfield destroyed. Mission failed' },
-  baseHit: { who: 'rp', pr: 6, cd: 6, ru: 'Аэродром получил повреждения!', en: 'Airfield is damaged!' },
-  bomberEsc: { who: 'rp', pr: 6, cd: 1, ru: 'Бомбардировщик прорвался! Аэродром под ударом!', en: 'Bomber broke through! Airfield under attack!' },
-  bounds: { who: 'rp', pr: 6, cd: 8, ru: 'Сокол-1, выходите из зоны. Разворот!', en: 'Falcon-1, leaving the area. Turn back!' },
-  ejected: { who: 'rp', pr: 5, cd: 1, ru: 'Купол наблюдаю. Поисковая группа вылетает', en: 'Canopy in sight. Rescue team is on the way' },
-  lost: { who: 'rp', pr: 5, cd: 1, ru: 'Сокол-1, ответьте! Связь потеряна', en: 'Falcon-1, respond! Contact lost' },
-  revive: { who: 'rp', pr: 4, cd: 1, ru: 'Сокол-1, вас слышу. Продолжаем работу', en: 'Falcon-1, read you. Continue the mission' },
+  bounds: { who: 'ri', pr: 6, cd: 8, ru: 'Выход из зоны', en: 'Leaving the area' },
+  eject: { who: 'ri', pr: 10, cd: 5, ru: 'Катапультируйся', en: 'Eject. Eject' },
 };
 
 const Radio = {
@@ -109,6 +81,7 @@ const Radio = {
   play(item) {
     if (!Snd.on || !this.on || (typeof Main !== 'undefined' && (Main.paused || Main.adOpen))) return;
     this.stopAudio();
+    if (VOICE_FILES && !VOICE_REC.has(item.id)) return; // don't mix a synthetic voice with the recorded one
     if (VOICE_FILES && !item.extra) {
       try {
         const key = LANG + '/' + item.id;

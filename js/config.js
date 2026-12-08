@@ -1,9 +1,10 @@
 // ================= Настройки платформы =================
-// Заполните после регистрации на https://partner.adsgram.ai (Telegram Mini App → Ad blocks).
-// Rewarded-блок: число, например '12345'. Interstitial-блок: строка с префиксом, например 'int-12345'.
+// Блоки Adsgram: https://partner.adsgram.ai
 window.SKY_CONFIG = {
-  adsgramReward: '',      // ID блока «награда за просмотр»
-  adsgramInter: '',       // ID блока «межстраничная» (int-...)
-  adsgramDebug: false,    // true — тестовая реклама, пока блок не прошёл модерацию
-  fullscreen: true,       // полноэкранный режим на телефоне (Telegram 8.0+)
+  adsgramReward: '64405',      // «награда за просмотр» (rewarded)
+  adsgramInter: 'int-64406',   // межстраничная (interstitial)
+  adsgramTask: 'task-64407',   // «задание спонсора» (task) в меню
+  taskReward: 250,             // монет за выполненное задание
+  adsgramDebug: false,         // true — тестовая реклама, пока блоки на модерации
+  fullscreen: true,            // полноэкранный режим на телефоне (Telegram 8.0+)
 };

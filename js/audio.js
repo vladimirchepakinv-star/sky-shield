@@ -66,6 +66,10 @@ const Snd = {
     if (state === 2 && this.lockSt !== 2) { this.tone(1350, 1350, 0.07, 0.07, 'sine'); setTimeout(() => this.tone(1700, 1700, 0.09, 0.07, 'sine'), 90); }
     this.lockSt = state;
   },
+  // master warning for critical damage: three hard alternating pulses (repeat from game loop)
+  alarm() { if (!this.ready || !this.on) return; [0, 1, 2].forEach(i => setTimeout(() => { this.tone(i % 2 ? 700 : 940, i % 2 ? 700 : 940, 0.17, 0.075, 'square'); }, i * 190)); },
+  // the moment the aircraft becomes critically damaged: heavy impact + tearing metal
+  critHit() { this.noise(0.9, 900, 70, 0.6); this.tone(150, 42, 0.8, 0.32, 'sawtooth'); this.noise(1.3, 2600, 500, 0.16, 'bandpass', 7); },
   warning(on) { this.set(this.warn.g, on ? 0.035 : 0, 0.03); },
   silence() { if (typeof Radio !== 'undefined') Radio.stopAudio(); if (!this.ready) return; [this.engG, this.whineG, this.windG, this.gunG, this.seek.g, this.lockT.g, this.warn.g].forEach(g => this.set(g, 0, 0.05)); },
   noise(dur, f0, f1, vol, type = 'lowpass', q = 0.7) {

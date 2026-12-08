@@ -112,7 +112,7 @@ const G = {
     const bq = Q.look(dir, [0, 1, 0]);
     const b = this.spawnEnemy('bomber', bp, bq); b.speed = 170; b.thr = 0.6;
     for (const off of [[-60, 10, 60], [60, 10, 60]]) { const e = this.spawnEnemy('fighter', V.add(bp, Q.rot(bq, off)), bq); e.ai.state = 'escort'; e.ai.lead = b; e.ai.off = off; }
-    Radio.say('bomber');
+    this.msg(T('bomberIn'), '#ffb347', 3);
   },
   // ---------- wingman ----------
   spawnAlly(i) {
@@ -694,7 +694,7 @@ const G = {
   },
   killPlayer(cause) {
     const P = this.player; if (P.dead) return;
-    YSDK.haptic('error'); P.dead = true; P.hp = 0; this.deathT = cause === 'eject' ? 5 : 3.2; this.deathCause = cause; this.deathPos = [...P.p]; this.critical = false;
+    this.wasCrit = false; YSDK.haptic('error'); P.dead = true; P.hp = 0; this.deathT = cause === 'eject' ? 5 : 3.2; this.deathCause = cause; this.deathPos = [...P.p]; this.critical = false;
     if (cause === 'pilot') { const Mo = Models[P.kind], ms = [Mo.b]; if (!P.lost.l) ms.push(Mo.l); if (!P.lost.r) ms.push(Mo.r); this.debris.push({ meshes: ms, c: [0, 0, 0], q: P.q, wc: [...P.p], v: [...P.vel], av: V.norm([0.2, 0.1, 1]), as: 0.5, life: 30, sm: 0, big: true }); }
     else if (cause !== 'eject' && cause !== 'base') { this.explode(P.p, 1.3, P.vel); this.shake = 1.5; }
     Radio.say(cause === 'eject' ? 'ejected' : cause === 'base' ? 'baseLost' : 'lost');
@@ -933,6 +933,9 @@ const G = {
       this.critical = !P.dead && !P.onGround && (P.lost.l || P.lost.r || P.hp < P.spec.hp * 0.25 || (P.fire > 0 && P.mod.eng <= 0 && P.ext <= 0) || P.mod.tail <= 0 ||
         (P.mod.eng <= 0 && !this.nearBase && (P.speed < 150 || P.vel[1] < -20)));
       this.faultsUpdate(P);
+      if (this.critical && !this.wasCrit) { Snd.critHit(); this.alarmT = 0.5; this.shake = Math.max(this.shake, 1); YSDK.haptic('heavy'); }
+      this.wasCrit = this.critical;
+      if (this.critical) { this.alarmT -= dt; if (this.alarmT <= 0) { this.alarmT = 1.35; Snd.alarm(); } }
       if (this.critical) Radio.say('eject');
       this.roleT = (this.roleT || 0) - dt; if (this.roleT <= 0) { this.roleT = 1; this.assignRoles(); }
       this.onTail = false;

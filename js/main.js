@@ -28,6 +28,7 @@ const Main = {
     YSDK.onPause = () => this.extPause(true); YSDK.onResume = () => this.extPause(false);
     this.bindUI(); this.bindInput();
     this.show('menu'); G.state = 'menu'; this.daily();
+    this.initTask();
     const orient = () => { const p = (Input.touchUI || matchMedia('(pointer:coarse)').matches) && innerHeight > innerWidth * 1.05; document.body.classList.toggle('portrait', p); if (p && G.state === 'play' && !this.paused) this.pause(true); };
     addEventListener('resize', orient); orient();
     YSDK.ready();
@@ -50,6 +51,21 @@ const Main = {
     if (name === 'settings') this.renderSettings();
   },
   persist() { YSDK.save(this.save); },
+  // Adsgram Task: sponsor task widget in the main menu (Telegram only)
+  initTask() {
+    const id = CFG.adsgramTask, box = $('taskbox'); if (!id || !YSDK.tg || !box) return;
+    const add = () => {
+      if (!customElements.get('adsgram-task')) return false;
+      const r = CFG.taskReward || 250, el = document.createElement('adsgram-task');
+      el.setAttribute('data-block-id', id); el.setAttribute('data-debug', CFG.adsgramDebug ? 'true' : 'false'); el.className = 'task';
+      el.innerHTML = `<span slot="reward" class="task__reward">+${r} 🪙</span><div slot="button" class="task__btn">${T('taskGo')}</div><div slot="claim" class="task__btn claim">${T('taskClaim')}</div><div slot="done" class="task__btn done">${T('taskDone')}</div>`;
+      el.addEventListener('reward', () => { this.save.coins += r; this.persist(); Snd.fanfare(); YSDK.haptic('ok'); this.toast(T('taskTxt') + '<br>+' + r + ' 🪙'); if (this.screen === 'menu') $('m-coins').textContent = this.save.coins; });
+      const hide = () => { box.classList.remove('on'); };
+      el.addEventListener('onBannerNotFound', hide); el.addEventListener('onError', hide); el.addEventListener('onTooLongSession', hide);
+      box.innerHTML = ''; box.appendChild(el); box.classList.add('on'); return true;
+    };
+    if (!add()) { let n = 0; const iv = setInterval(() => { if (add() || ++n > 40) clearInterval(iv); }, 250); }
+  },
   toast(t, ms = 3200) { const el = $('toast'); el.innerHTML = t; el.style.display = 'block'; clearTimeout(this.toastT); this.toastT = setTimeout(() => el.style.display = 'none', ms); },
   daily() { // login streak: 40, 80 … 280 coins (day 7+)
     const day = Math.floor((Date.now() + 3 * 3600e3) / 86400e3), s = this.save;

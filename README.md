@@ -10,12 +10,12 @@ python3 -m http.server 8080
 Откройте http://localhost:8080 — в браузере реклама «выдаётся» без показа (режим разработки).
 
 ## Публикация
-1. **GitHub Pages.** Settings → Pages → Source: *GitHub Actions*. После пуша в `main` игра будет на `https://<логин>.github.io/<репозиторий>/`.
+1. **GitHub Pages.** Settings → Pages → Source: *Deploy from a branch* → `main` / `(root)` → Save. Игра: https://vladimirchepakinv-star.github.io/sky-shield/
 2. **Бот и Mini App.** В [@BotFather](https://t.me/BotFather): `/newbot` → затем `/newapp` (или *Bot Settings → Configure Mini App*), укажите URL из шага 1. Получите ссылку вида `t.me/<бот>/<app>`.
 3. **Adsgram.** Зарегистрируйтесь на https://partner.adsgram.ai, добавьте Mini App, создайте два блока:
    - *Rewarded* (награда) — ID вида `12345`;
    - *Interstitial* (межстраничная) — ID вида `int-12345`.
-   Впишите их в `js/config.js`. Пока блоки на модерации, можно поставить `adsgramDebug: true`.
+   Плюс блок *Task* (`task-...`). Впишите всё в `js/config.js`. Пока блоки на модерации, можно поставить `adsgramDebug: true`.
 
 ## Где реклама
 | Место | Тип | Ограничения |
@@ -24,6 +24,7 @@ python3 -m http.server 8080
 | «Пополнить боезапас» в паузе | rewarded | раз за вылет |
 | «Продолжить бой» и «×2 монеты» после гибели | rewarded | по желанию игрока |
 | Между вылетами | interstitial | не чаще раза в 3 минуты, не в первую минуту |
+| «Задание спонсора» в меню | task | +250 монет за выполненное задание |
 
 В самом бою реклама не показывается.
 
