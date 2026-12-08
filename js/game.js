@@ -68,7 +68,7 @@ const G = {
     this.st = { shots: 0, hits: 0, bombers: 0, lands: 0, mslHits: 0 }; this.coinMul = 1; this.repKit = 0; this.statLast = null;
     this.wave = 1; this.score = 0; this.kills = 0; this.combo = 0; this.comboT = 0; this.waveT = 2.5; this.waveClear = false;
     this.lock = { cand: null, t: 0, locked: false }; this.heat = 0; this.overheat = false; this.outT = 0; this.deathT = 0; this.revived = false;
-    this.shake = 0; this.dmgFlash = 0; this.invuln = 3; this.cobra = null; this.auto = null; this.cobraCD = 0; this.cobraAimT = 0; this.onTail = false; this.gStress = 0; this.gFat = 0; this.gloc = 0; this.breathT = 0; this.t = 0; this.mslRegen = 0;
+    this.shake = 0; this.dmgFlash = 0; this.invuln = 3; this.cobra = null; this.auto = null; this.autoLanded = false; this.autoTO = false; this.cobraCD = 0; this.cobraAimT = 0; this.onTail = false; this.gStress = 0; this.gFat = 0; this.gloc = 0; this.breathT = 0; this.t = 0; this.mslRegen = 0;
     this.setBanner(T('title'), T({ defense: 'tutDefense', duel: 'tutDuel', free: 'tutFree' }[this.mode] || 'tutorial'), 4.5);
     Radio.reset(); Radio.say('start'); this.anchor = null;
     this.allySlots = [0, 2.5, 5].map(t => ({ t, a: null }));
@@ -313,7 +313,9 @@ const G = {
     const level = () => this.steerTo(P, [f[0], 0, f[2]], 1, 1.6);
     if (Input.stick) {
       // phone stick: up/down = pitch (hold for a loop), left/right = banked turn
-      const sx = Math.abs(Input.stickX) < 0.12 ? 0 : Input.stickX, sy = Math.abs(Input.stickY) < 0.12 ? 0 : Input.stickY;
+      // dead zone + expo curve: fine aiming near the centre, full authority at the edge
+      const ex = v => { const a = Math.abs(v); if (a < 0.1) return 0; const n = (a - 0.1) / 0.9; return Math.sign(v) * Math.min(1, (0.38 * n + 0.62 * n * n) * (Main.save.sens || 1)); };
+      const sx = ex(Input.stickX), sy = ex(Input.stickY);
       P.hard = Math.abs(sy) > 0.75;
       if (sx || sy) this.manual(P, sx, sy * inv, 0.8); else level();
       this.resetAim();
@@ -600,19 +602,27 @@ const G = {
   },
   autoland(P, dt) {
     const A = World.AB, au = this.auto, ap = this.approach(P), f = P.fwd();
+    if (au.ph === 'climb') {
+      const h = V.norm([f[0], 0, f[2]]), agl = P.p[1] - World.ground(P.p[0], P.p[2]);
+      this.steerTo(P, [h[0], 0.28, h[2]], 1, 2); P.thr = 1;
+      if (P.gear && agl > 40) this.toggleGear(P);
+      if (agl > 450) { this.auto = null; this.msg(T('autoOff'), '#7dffa0', 2); }
+      return;
+    }
     const hdgOk = f[2] * -au.side > 0.75;
     if (au.ph === 'entry') {
-      const E = [A[0], World.ABH + 380, A[1] + au.side * 7200];
+      const E = [A[0], World.ABH + 380, A[1] + au.side * (au.far ? 8500 : 6200)];
+      au.dist = Math.hypot(E[0] - P.p[0], E[2] - P.p[2]);
       const to = V.sub(E, P.p);
       let gmax = 0; for (const k of [600, 1500, 2600]) gmax = Math.max(gmax, World.ground(P.p[0] + f[0] * k, P.p[2] + f[2] * k), World.ground(P.p[0] + to[0] / (Math.hypot(to[0], to[2]) + 1) * k, P.p[2] + to[2] / (Math.hypot(to[0], to[2]) + 1) * k));
       const hz = Math.hypot(to[0], to[2]) + 1;
       if (P.p[1] < gmax + 320) to[1] = Math.max(to[1], (gmax + 420 - P.p[1]) * 3 + hz * 0.05);
       else if (P.p[1] + to[1] * 0.5 < gmax + 250) to[1] = 0;
       this.steerTo(P, to, 1, 2.2);
-      P.thr = clamp(0.45 + (150 - P.speed) * 0.02, 0.05, 1);
-      if (Math.hypot(to[0], to[2]) < 1300 || (ap.s > 2500 && Math.abs(ap.lat) < ap.s * 0.25 + 200 && hdgOk && Math.abs(ap.dAlt) < 250)) { au.ph = 'final'; Radio.say('approach'); }
+      const vC = au.dist > 7000 ? 270 : 150 + (au.dist - 1500) / 5500 * 120; P.thr = clamp(0.45 + (clamp(vC, 150, 270) - P.speed) * 0.02, 0.05, 1);
+      if (Math.hypot(to[0], to[2]) < 1300 || (ap.s > 2500 && Math.abs(ap.lat) < ap.s * 0.25 + 200 && hdgOk && Math.abs(ap.dAlt) < 250)) { au.ph = 'final'; au.far = 0; Radio.say('approach'); }
     } else {
-      if (!hdgOk && ap.s > 600 || Math.abs(ap.lat) > Math.max(ap.s, 0) * 0.45 + 260) { au.ph = 'entry'; return; }
+      if ((!hdgOk && ap.s < 2600) || Math.abs(ap.lat) > Math.max(ap.s, 0) * 0.45 + 900) { au.ph = 'entry'; au.far = 1; return; }
       if (!P.gear) { if (P.speed > 150) P.thr = 0; else this.toggleGear(P); }
       const hAgl = P.p[1] - (World.ABH + 2.4);
       const look = clamp(ap.s * 0.25, 350, 1100);
@@ -626,7 +636,8 @@ const G = {
     }
   },
   toggleAuto(P) {
-    if (P.onGround || P.dead) return;
+    if (P.dead) return;
+    if (P.onGround) { this.autoTO = !this.autoTO; this.msg(this.autoTO ? T('autoTO') : T('autoOff'), '#7dffa0', 2); return; }
     if (this.auto) { this.auto = null; this.msg(T('autoOff'), '#ffb347', 2); return; }
     const side = P.p[2] >= World.AB[1] ? 1 : -1;
     this.auto = { ph: 'entry', side }; this.msg(T('autoOn'), '#7dffa0', 3); Radio.say('autoOn');
@@ -644,11 +655,11 @@ const G = {
     const aligned = Math.abs(f[0]) < 0.42, vs = -P.vel[1];
     const attitude = rw && aligned && Math.abs(bank) < 0.45 && pitch > -0.2 && pitch < 0.5 && !P.lost.l && !P.lost.r;
     const land = (kind) => { this.st.lands++; P.onGround = true; P.p[1] = gh + (P.belly ? 1.2 : 2.4); this.service = 0; this.serviced = false; this.landKind = kind; Snd.noise(0.4, 700, 150, 0.5); };
-    if (attitude && P.gear && vs < 10 && P.speed < 132) { this.auto = null; P.thr = 0; land('soft'); this.msg(T('touchTxt'), '#7dffa0', 3); Radio.say('touchdown'); }
-    else if (attitude && P.gear && vs < 18 && P.speed < 158) { this.auto = null; P.thr = 0;
+    if (attitude && P.gear && vs < 10 && P.speed < 132) { this.autoLanded = !!this.auto; this.auto = null; P.thr = 0; land('soft'); this.msg(T('touchTxt'), '#7dffa0', 3); Radio.say('touchdown'); }
+    else if (attitude && P.gear && vs < 18 && P.speed < 158) { this.autoLanded = !!this.auto; this.auto = null; P.thr = 0;
       land('hard'); P.gearBroken = true; this.shake = 1; P.hp -= P.spec.hp * 0.3; P.mod.wl *= 0.75; P.mod.wr *= 0.75; this.cracks.length < 2 && this.crack();
       this.msg(T('hardLandTxt'), '#ffb347', 3); Radio.say('hardLand');
-    } else if (attitude && !P.gear && vs < 8 && P.speed < 135) { this.auto = null; P.thr = 0;
+    } else if (attitude && !P.gear && vs < 8 && P.speed < 135) { this.autoLanded = !!this.auto; this.auto = null; P.thr = 0;
       P.belly = true; land('belly'); this.shake = 1.4; P.hp -= P.spec.hp * 0.45; P.mod.fuel *= 0.5; P.mod.eng *= 0.3;
       this.msg(T('bellyTxt'), '#ffb347', 3); Radio.say('belly');
     } else { P.p[1] = gh + 1; this.killPlayer('crash'); }
@@ -667,6 +678,11 @@ const G = {
     if (Input.thrDelta) { P.thr += Input.thrDelta; Input.thrDelta = 0; }
     if (Input.thrSet != null) P.thr = Input.thrSet;
     P.thr = clamp(P.thr, 0, 1);
+    if ((this.autoLanded || this.autoTO) && !sx) { // keep the aircraft on the runway centreline
+      const dz = Math.sign(f[2]) || -1, ex = P.p[0] - World.AB[0], want = Math.atan2(clamp(-ex * 0.04, -0.3, 0.3), -dz);
+      let dh = Math.atan2(Math.sin(want - hd), Math.cos(want - hd)); sx = clamp(dh * 4, -1, 1);
+    }
+    if (this.autoTO && this.serviced) { P.thr = 1; if (P.speed > 74) sy = 1; }
     hd += sx * 0.35 * dt * clamp(P.speed / 20, 0, 1);
     const target = P.thr * P.spec.vMax * 0.55;
     const broken = P.belly || P.gearBroken;
@@ -679,7 +695,7 @@ const G = {
     P.vel = V.mul(dir, P.speed); P.p = V.madd(P.p, P.vel, dt); P.p[1] = World.ABH + (P.belly ? 1.8 : 3);
     P.w = [0, 0, 0]; P.ctl = { p: 0, r: 0, y: 0 };
     if (!this.onRunway(P.p) && P.speed > 15) { this.killPlayer('crash'); return; }
-    if (pitch > 0.12 && P.speed > 78) { P.onGround = false; this.msg(T('takeoffTxt'), '#7dffa0', 2); P.p[1] += 1; this.resetAim(); return; }
+    if (pitch > 0.12 && P.speed > 78) { P.onGround = false; this.msg(T('takeoffTxt'), '#7dffa0', 2); P.p[1] += 1; this.resetAim(); if (this.autoTO) { this.autoTO = false; this.autoLanded = false; this.auto = { ph: 'climb', side: 1 }; } return; }
     // service on the runway
     if (P.speed < 8 && !this.serviced) {
       if (!this.service) Radio.say('service');
@@ -687,6 +703,7 @@ const G = {
       if (this.service >= 8) {
         this.serviced = true; this.service = 0;
         P.repair(1); P.hp = P.spec.hp; P.gearBroken = false; if (P.belly) { P.belly = false; P.gear = true; } P.missiles = P.spec.missiles; P.flares = P.spec.flares; P.ammo = P.spec.ammo || 300; P.ext = 1; P.fire = 0; P.leak = false;
+        if (this.autoLanded) this.autoTO = true;
         this.cracks = []; this.gStress = 0; Radio.say('serviceDone'); this.msg(T('serviceDoneTxt'), '#7dffa0', 3); Snd.fanfare();
       }
     } else if (P.speed >= 8) this.service = 0;

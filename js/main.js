@@ -43,7 +43,7 @@ const Main = {
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('show'));
     if (name) $('scr-' + name).classList.add('show');
     this.screen = name;
-    try { const bb = YSDK.tg && YSDK.tg.BackButton; if (bb) { const map = { hangar: 'b-hback', modes: 'b-mback', leaders: 'b-lback', settings: 'b-sback' }; if (map[name]) { bb.offClick(this.bbFn || (() => { })); this.bbFn = () => $(map[name]).click(); bb.onClick(this.bbFn); bb.show(); } else bb.hide(); } } catch (e) { }
+    try { const bb = YSDK.tg && YSDK.tg.BackButton; if (bb) { const map = { hangar: 'b-hback', modes: 'b-mback', leaders: 'b-lback', settings: 'b-sback', shop: 'b-shback' }; if (map[name]) { bb.offClick(this.bbFn || (() => { })); this.bbFn = () => $(map[name]).click(); bb.onClick(this.bbFn); bb.show(); } else bb.hide(); } } catch (e) { }
     if (name === 'menu') { $('m-best').textContent = this.save.best; $('m-coins').textContent = this.save.coins; $('m-help').innerHTML = Input.mode === 'mouse' ? T('helpMouse') : T('helpKb'); }
     if (name === 'menu') this.renderStats();
     if (name === 'shop') this.renderShop();
@@ -169,28 +169,28 @@ const Main = {
   ],
   renderShop() {
     const inv = this.save.inv = this.save.inv || {}, box = $('shop-cards'); $('sh-coins').textContent = this.save.coins;
-    const now = Date.now(), coolAd = 300000;
-    let html = `<div class="panel card"><div class="ico">🪙</div><h3>${T('freeCoins')}</h3><p>${T('freeCoinsD')}</p><div class="own"></div><button class="btn ad" id="sh-ad"></button></div>`;
+    const now = Date.now(), cool = 300000, nm = id => 'i' + id[0].toUpperCase() + id.slice(1);
+    const mins = ms => Math.ceil(ms / 60000) + ' ' + T('minShort');
+    const adLeft = cool - (now - (this.save.adT || 0));
+    let html = `<div class="srow"><div class="ico">🪙</div><div class="txt"><h3>${T('freeCoins')}</h3><p>${T('freeCoinsD')}</p></div><div class="acts"><button class="btn ad" id="sh-ad" ${adLeft > 0 ? 'disabled' : ''}>${adLeft > 0 ? '⏳ ' + mins(adLeft) : '▶ +100 · ' + T('adShort')}</button></div></div>`;
     for (const it of this.ITEMS) {
-      const n = inv[it.id] || 0, adLeft = coolAd - (now - ((this.save.adItemT || {})[it.id] || 0));
-      html += `<div class="panel card"><div class="ico">${it.ico}</div><h3>${T('i' + it.id[0].toUpperCase() + it.id.slice(1))}</h3><p>${T('i' + it.id[0].toUpperCase() + it.id.slice(1) + 'D')}</p>` +
-        `<div class="own">${n ? T('owned') + ': ' + n : ''}</div><button class="btn primary" data-buy="${it.id}" ${n >= 3 ? 'disabled' : ''}>${T('buy')} · ${it.p} 🪙</button>` +
-        (it.ad ? `<button class="btn ad" data-adbuy="${it.id}" ${n >= 3 || adLeft > 0 ? 'disabled' : ''}>${adLeft > 0 ? T('adWait') + ' ' + Math.ceil(adLeft / 60000) + ' мин' : '▶ ' + T('adFree')}</button>` : '') + `</div>`;
+      const n = inv[it.id] || 0, left = cool - (now - ((this.save.adItemT || {})[it.id] || 0)), full = n >= 3;
+      html += `<div class="srow"><div class="ico">${it.ico}</div><div class="txt"><h3>${T(nm(it.id))}</h3><p>${T(nm(it.id) + 'D')}</p><div class="own">${n ? T('owned') + ': ' + n + '/3' : ''}</div></div><div class="acts">` +
+        `<button class="btn primary" data-buy="${it.id}" ${full || this.save.coins < it.p ? 'disabled' : ''}>${it.p} 🪙</button>` +
+        (it.ad ? `<button class="btn ad" data-adbuy="${it.id}" ${full || left > 0 ? 'disabled' : ''}>${left > 0 ? '⏳ ' + mins(left) : '▶ ' + T('adShort')}</button>` : '') + `</div></div>`;
     }
-    box.innerHTML = html;
-    const ab = $('sh-ad'), left = 300 - (now - (this.save.adT || 0)) / 1000;
-    ab.disabled = left > 0; ab.textContent = left > 0 ? T('adWait') + ' ' + Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0') : T('adCoins');
-    ab.onclick = () => { Snd.click(); $('b-adcoins').click(); };
+    const st = box.scrollTop; box.innerHTML = html; box.scrollTop = st;
+    $('sh-ad').onclick = () => { Snd.click(); $('b-adcoins').click(); };
     box.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => {
       Snd.click(); const it = this.ITEMS.find(x => x.id === b.dataset.buy);
       if (this.save.coins < it.p) { this.toast(T('noCoins')); return; }
-      this.save.coins -= it.p; inv[it.id] = (inv[it.id] || 0) + 1; this.persist(); Snd.fanfare(); YSDK.haptic('ok'); this.toast(T('bought') + ': ' + T('i' + it.id[0].toUpperCase() + it.id.slice(1))); this.renderShop();
+      this.save.coins -= it.p; inv[it.id] = (inv[it.id] || 0) + 1; this.persist(); Snd.fanfare(); YSDK.haptic('ok'); this.toast(T('bought') + ': ' + T(nm(it.id))); this.renderShop();
     });
     box.querySelectorAll('[data-adbuy]').forEach(b => b.onclick = async () => {
       Snd.click(); const id = b.dataset.adbuy;
       const ok = await YSDK.rewarded(() => { this.adOpen = true; Snd.setPaused(true); }, () => { this.adOpen = false; Snd.setPaused(false); });
       if (!ok) { this.toast(T('noAds')); return; }
-      inv[id] = (inv[id] || 0) + 1; (this.save.adItemT = this.save.adItemT || {})[id] = Date.now(); this.persist(); Snd.fanfare(); YSDK.haptic('ok'); this.renderShop();
+      inv[id] = (inv[id] || 0) + 1; (this.save.adItemT = this.save.adItemT || {})[id] = Date.now(); this.persist(); Snd.fanfare(); YSDK.haptic('ok'); this.toast(T('bought') + ': ' + T(nm(id))); this.renderShop();
     });
   },
   // consumables are spent automatically at takeoff
@@ -461,7 +461,7 @@ const Main = {
         document.body.classList.toggle('tail', !!(G.onTail && !G.cobra && G.cobraCD <= 0));
         Input.lookActive = !!(Input.lookKey || Input.mmb || Input.lookTouch);
         const Pp = G.player;
-        if (Pp) { document.body.classList.toggle('base', !!(G.nearBase && !Pp.onGround)); document.body.classList.toggle('fire', Pp.fire > 0 && Pp.ext > 0); document.body.classList.toggle('auto', !!G.auto); document.body.classList.toggle('hurt', !Pp.onGround && (Pp.hp < Pp.spec.hp * 0.5 || Pp.missiles === 0)); }
+        if (Pp) { document.body.classList.toggle('base', !!(G.nearBase && !Pp.onGround)); document.body.classList.toggle('fire', Pp.fire > 0 && Pp.ext > 0); document.body.classList.toggle('auto', !!G.auto); document.body.classList.toggle('ground', !!Pp.onGround); document.body.classList.toggle('hurt', !Pp.onGround && (Pp.hp < Pp.spec.hp * 0.5 || Pp.missiles === 0)); }
         if (G.mode === 'defense' && this.hbV !== G.baseHP) { this.hbV = G.baseHP; $('hb-v').textContent = G.baseHP + '%'; const bb = $('hb-bar'); bb.style.width = G.baseHP + '%'; bb.style.background = G.baseHP > 50 ? '#58c486' : G.baseHP > 25 ? '#ffb347' : '#ff5a4a'; }
         if (Input.touchUI && Pp) { const ba = $('b-ammo'); if (ba.textContent != Pp.ammo) ba.textContent = Pp.ammo; }
         if (Input.touchUI && G.player) { const bm = $('b-msl'), bf = $('b-flr'); if (bm.textContent != G.player.missiles) bm.textContent = G.player.missiles; if (bf.textContent != G.player.flares) bf.textContent = G.player.flares; }

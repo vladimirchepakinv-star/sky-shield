@@ -20,11 +20,11 @@ const HUD = {
     this.clear();
     const c = this.ctx, W = this.W, H = this.H, P = G.player;
     if (!P) return;
-    const S = Input.touchUI ? Math.max(Math.min(W, H) / 720, 0.72) : Math.min(W, H) / 720; this.S = S;
+    const S = Input.touchUI ? Math.max(Math.min(W, H) / 720, 0.72) : Math.min(W, H) / 720; this.S = S; this.top = YSDK.safeTop ? YSDK.safeTop() : 0;
     const fp = G.view === 'fp' && !P.dead, la = G.lookAmt || 0;
     if (!P.dead) {
       if (la < 1) { c.globalAlpha = 1 - la; this.symbology(c, W, H, S, P, fp); c.globalAlpha = 1; }
-      if (Input.touchUI) { c.fillStyle = 'rgba(0,10,5,0.45)'; c.beginPath(); c.arc(W - 36 * S, 92 * S, 28 * S, 0, 7); c.fill(); this.dmgDiagram(c, W - 36 * S, 90 * S, 20 * S, P); }
+      if (Input.touchUI) { c.fillStyle = 'rgba(0,10,5,0.45)'; c.beginPath(); c.arc(W - 36 * S, 92 * S + this.top, 28 * S, 0, 7); c.fill(); this.dmgDiagram(c, W - 36 * S, 90 * S + this.top, 20 * S, P); }
       else { c.fillStyle = 'rgba(0,10,5,0.45)'; c.beginPath(); c.arc(56 * S, 118 * S, 46 * S, 0, 7); c.fill(); this.dmgDiagram(c, 56 * S, 116 * S, 34 * S, P); }
       if (fp && G.cracks.length) {
         c.save(); c.strokeStyle = 'rgba(235,245,255,0.55)'; c.lineWidth = 1.3;
@@ -323,7 +323,7 @@ const HUD = {
       }
       const d = Math.hypot(P.p[0] - a[0], P.p[2] - a[1]);
       c.font = this.font(14 * S, 800); c.textAlign = 'center'; c.fillStyle = '#ffffff';
-      if (!P.onGround) {
+      if (!P.onGround && !G.auto) {
         const tips = [T('runwayTxt') + ' ' + (d / 1000).toFixed(1) + ' ' + T('km')];
         tips.push(P.gear ? T('gearIsDown') : T('gearIsUp') + (Input.touchUI ? '' : ' [G]'));
         if (P.speed > 125) tips.push(T('slowDown'));
@@ -353,11 +353,13 @@ const HUD = {
     c.save();
     c.textBaseline = 'middle'; c.shadowColor = 'rgba(0,0,0,0.7)'; c.shadowBlur = 4;
     // top-left status
+    c.translate(0, this.top || 0);
     c.font = this.font(15 * S); c.textAlign = 'left'; c.fillStyle = '#fff';
     if (Input.touchUI) c.font = this.font(13 * S);
     c.fillText(Input.touchUI ? T('wave') + ' ' + G.wave + ' · ' + G.score + ' · ' + T('enemies') + ' ' + G.enemies.filter(e => e.live).length + '' : T('wave') + ' ' + G.wave + '   ' + T('score').toUpperCase() + ' ' + G.score + '   ' + T('kills').toUpperCase() + ' ' + G.kills, 16 * S, 22 * S);
     c.textAlign = 'right'; const alive = G.enemies.filter(e => e.live).length; if (Input.touchUI) c.textAlign = 'left';
     if (!Input.touchUI) c.fillText(T('enemies') + ': ' + alive, W - 16 * S, 22 * S);
+    c.translate(0, -(this.top || 0));
     if (!P.dead) {
       const big = (txt, y, col) => { c.font = this.font(26 * S, 800); c.textAlign = 'center'; c.fillStyle = col; c.fillText(txt, W / 2, y); };
       if (G.incoming) {
@@ -368,6 +370,10 @@ const HUD = {
       if (this.lowAlt && (G.t * 4 | 0) % 2 === 0) big(T('pullUp') + '!', H * 0.22, this.AMBER);
       if (G.outT > 0) big(T('bounds'), H * 0.27, this.AMBER);
       if (G.autoPull) big(T('autoPull'), H * 0.27, this.AMBER);
+      if (G.auto || G.autoTO) {
+        const au = G.auto, ph = !au ? T('apTO') : au.ph === 'climb' ? T('apClimb') : au.ph === 'entry' ? T('apEntry') + ' · ' + ((au.dist || 0) / 1000).toFixed(1) + ' ' + T('km') : T('apFinal') + ' · ' + Math.max(0, G.approach(P).s / 1000).toFixed(1) + ' ' + T('km');
+        c.font = this.font(15 * S, 800); c.textAlign = 'center'; c.fillStyle = '#7dffa0'; c.fillText('⟲ ' + T('apTag') + ': ' + ph + (Input.touchUI ? '' : '   [L]'), W / 2, Input.touchUI ? H * 0.585 : H * 0.125 + (this.top || 0));
+      }
       if (G.critical && (G.t * 3 | 0) % 2 === 0) { big(T('ejectHud') + (Input.touchUI ? '' : '  [J]'), H * 0.33, this.RED); }
       if (G.onTail && !G.cobra && G.cobraCD <= 0 && (G.t * 2.5 | 0) % 2 === 0) big(T('tailHud') + (Input.touchUI ? '' : '  [B]'), H * 0.39, this.AMBER);
     } else {
@@ -381,7 +387,7 @@ const HUD = {
       c.globalAlpha = a; c.font = this.font(16 * S, 800);
       const tag = ri ? (LANG === 'ru' ? 'РИ' : 'VWS') : (LANG === 'ru' ? 'РП' : 'GND');
       if (Input.touchUI) c.font = this.font(13 * S, 800);
-      const tw = c.measureText(txt).width, pw = tw + 64 * S, py = Input.touchUI ? 62 * S : 89 * S;
+      const tw = c.measureText(txt).width, pw = tw + 64 * S, py = (Input.touchUI ? 62 * S : 89 * S) + (this.top || 0);
       c.shadowBlur = 0; c.fillStyle = 'rgba(5,10,14,0.72)'; this.rr(c, W / 2 - pw / 2, py - 15 * S, pw, 30 * S, 8 * S); c.fill();
       c.fillStyle = ri ? '#ffb020' : '#56c8ff'; this.rr(c, W / 2 - pw / 2 + 5 * S, py - 10 * S, 40 * S, 20 * S, 5 * S); c.fill();
       c.fillStyle = '#081016'; c.font = this.font(12 * S, 900); c.textAlign = 'center'; c.fillText(tag, W / 2 - pw / 2 + 25 * S, py + 1);

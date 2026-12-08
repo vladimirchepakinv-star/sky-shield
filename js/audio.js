@@ -3,7 +3,12 @@
 const Snd = {
   ctx: null, on: true, muted: false, ready: false,
   init() {
-    if (this.ctx) return;
+    // iOS mutes Web Audio with the ring/silent switch unless the page has a 'playback' audio session
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
+    if (!this.keep) try { // looping silent <audio> element: switches iOS/Telegram WebView into media playback mode
+      const a = this.keep = new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA='); a.loop = true; a.volume = 0.01; a.setAttribute('playsinline', ''); const pr = a.play(); if (pr && pr.catch) pr.catch(() => { });
+    } catch (e) { }
+    if (this.ctx) { this.resume(); return; }
     try {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
       const c = this.ctx = new AC();
@@ -46,7 +51,7 @@ const Snd = {
       this.ready = true;
     } catch (e) { console.warn('audio', e); }
   },
-  resume() { if (this.ctx && this.ctx.state === 'suspended' && !this.muted && this.on) this.ctx.resume().catch(() => { }); },
+  resume() { if (this.keep && this.keep.paused) { const pr = this.keep.play(); if (pr && pr.catch) pr.catch(() => { }); } if (this.ctx && this.ctx.state !== 'running' && !this.muted && this.on) this.ctx.resume().catch(() => { }); },
   setPaused(p) { if (!this.ctx) return; if (p || !this.on) this.ctx.suspend().catch(() => { }); else this.ctx.resume().catch(() => { }); this.muted = p; },
   setOn(v) { this.on = v; if (!this.ctx) return; if (!v) this.ctx.suspend().catch(() => { }); else if (!this.muted) this.ctx.resume().catch(() => { }); },
   set(g, v, t = 0.08) { if (!this.ready) return; g.gain.setTargetAtTime(v, this.ctx.currentTime, t); },
