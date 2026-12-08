@@ -108,7 +108,7 @@ const Main = {
   pause(p) {
     if (G.state !== 'play' || (G.player && G.player.dead)) return;
     this.paused = p;
-    if (p) { this.exitLock(); this.show('pause'); $('b-pammo').style.display = G.ammoAdUsed || this.mode === 'free' ? 'none' : 'block'; Snd.silence(); Snd.setPaused(true); YSDK.gameplay(false); document.body.classList.remove('playing'); Input.lmb = false; }
+    if (p) { this.exitLock(); this.show('pause'); Snd.silence(); Snd.setPaused(true); YSDK.gameplay(false); document.body.classList.remove('playing'); Input.lmb = false; }
     else { this.show(null); this.requestLock(); Snd.setPaused(this.adOpen); document.body.classList.add('playing'); YSDK.gameplay(true); this.last = performance.now(); }
   },
   extPause(p) {
@@ -220,13 +220,6 @@ const Main = {
       this.save.coins += 100; this.save.adT = Date.now(); YSDK.haptic('ok'); this.persist(); Snd.fanfare();
       if (this.screen === 'menu') $('m-coins').textContent = this.save.coins; if (this.screen === 'hangar') this.renderCards(); this.adBtn();
     });
-    on('b-pammo', async () => {
-      if (G.ammoAdUsed) return;
-      const ok = await YSDK.rewarded(() => { this.adOpen = true; Snd.setPaused(true); }, () => { this.adOpen = false; Snd.setPaused(true); });
-      if (!ok || !G.player) { if (!ok) this.toast(T('noAds')); return; }
-      const P = G.player; G.ammoAdUsed = true; P.missiles = P.spec.missiles; P.ammo = P.spec.ammo || 300; P.flares = P.spec.flares; P.ext = Math.max(P.ext, 1);
-      G.msg(T('ammoAdDone'), '#7dffa0', 3); Snd.fanfare(); $('b-pammo').style.display = 'none';
-    });
     on('b-leaders', () => this.showLeaders());
     on('b-lback', () => this.show('menu'));
     on('b-hangar', () => { G.menuPlane = this.save.sel; this.show('hangar'); });
@@ -245,7 +238,7 @@ const Main = {
     on('o-wing', () => { this.save.wingman = this.save.wingman === false; this.persist(); this.renderSettings(); });
     on('b-resume', () => this.pause(false));
     on('b-pland', () => { this.pause(false); if (G.player && !G.auto) G.toggleAuto(G.player); });
-    on('b-pmenu', () => this.adThen(() => this.toMenu()));
+    on('b-pmenu', () => this.toMenu()); // no ads while a sortie is in progress
     on('b-again', () => this.adThen(() => this.play()));
     on('b-omenu', () => this.adThen(() => this.toMenu()));
     on('b-revive', async () => {
