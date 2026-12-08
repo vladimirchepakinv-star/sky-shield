@@ -1,0 +1,66 @@
+id	voice	text
+alt	informer_female	Опасная высота. Опасная высота
+speed	informer_female	Скорость мала
+aoa	informer_female	Критический режим
+overg	informer_female	Перегрузка
+fireL	informer_female	Пожар левого двигателя
+fireR	informer_female	Пожар правого двигателя
+fire1	informer_female	Пожар двигателя
+engL	informer_female	Отказ левого двигателя
+engR	informer_female	Отказ правого двигателя
+eng1	informer_female	Отказ двигателя
+hydro	informer_female	Отказ гидросистемы
+wing	informer_female	Повреждение крыла
+rollFail	informer_female	Отказ управления по крену
+autoOn	informer_female	Автоматический заход включён
+fuel	informer_female	Утечка топлива
+hit	informer_female	Попадание
+missileB	informer_female	Ракета! Сзади
+missileF	informer_female	Ракета! Спереди
+missileL	informer_female	Ракета! Слева
+missileR	informer_female	Ракета! Справа
+lock	informer_female	Захват. Пуск разрешён
+noMsl	informer_female	Ракеты израсходованы
+noFlr	informer_female	Ловушки израсходованы
+overheat	informer_female	Перегрев пушки
+gloc	controller_male	Сокол-1, приём! Ответьте!
+cobra	informer_female	Кобра!
+cobraOk	controller_male	Проскочил! Он перед тобой — атакуй!
+approach	controller_male	Заход разрешаю, полоса свободна
+gearDown	informer_female	Шасси выпущено
+gearUp	informer_female	Шасси убрано
+gearWarn	informer_female	Выпусти шасси
+gearUpWarn	informer_female	Убери шасси
+gearSpeed	informer_female	Скорость велика для шасси
+noAmmo	informer_female	Снаряды израсходованы
+wounded	controller_male	Сокол-1, ты ранен? Держись!
+woundHeavy	controller_male	Сокол-1, держись! Тяни на точку!
+touchdown	controller_male	Посадку наблюдаю. Тормози
+service	controller_male	Техники работают. Ремонт и перезарядка
+serviceDone	controller_male	Сокол-1, борт готов. Взлёт разрешаю
+aa	controller_male	ПВО аэродрома ведёт огонь
+hardLand	controller_male	Грубая посадка! Шасси повреждено
+belly	controller_male	Посадка на брюхо! Пожарные выехали
+mslMiss	controller_male	Ракета ушла мимо! Молодец!
+wingIn	controller_male	Звено на связи. Прикрываем
+wingDown	controller_male	Ведомый сбит! Катапультировался
+wingKill	controller_male	Ведомый: цель поражена
+resupply	controller_male	Пополнение боезапаса доставлено
+ext	informer_female	Пожар потушен
+eject	controller_male	Сокол-1, катапультируйся!
+start	controller_male	Сокол-1, я Земля. Выход в зону разрешаю
+wave	controller_male	Сокол-1, групповая цель. Атакуйте!
+bomber	controller_male	Внимание! Бомбардировщик идёт на аэродром. Перехватить!
+behind	controller_male	Сокол-1, противник сзади!
+kill_1	controller_male	Цель поражена
+kill_2	controller_male	Есть поражение!
+kill_3	controller_male	Молодец, Сокол!
+multi	controller_male	Отлично! Серия!
+clear	controller_male	Воздух чист. Отличная работа, Сокол
+baseLost	controller_male	Аэродром уничтожен. Задание провалено
+baseHit	controller_male	Аэродром получил повреждения!
+bomberEsc	controller_male	Бомбардировщик прорвался! Аэродром под ударом!
+bounds	controller_male	Сокол-1, выходите из зоны. Разворот!
+ejected	controller_male	Купол наблюдаю. Поисковая группа вылетает
+lost	controller_male	Сокол-1, ответьте! Связь потеряна
+revive	controller_male	Сокол-1, вас слышу. Продолжаем работу

@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Небесный щит — воздушный бой</title>
+<meta name="claude:search" content="Браузерная 3D-игра про воздушный бой от первого лица: игрок в кабине истребителя МиГ-29, Су-27 или Су-57 сбивает волны противника из пушки и ракетами. Низкополигональный мир с островами, облаками и аэродромом, зелёный индикатор на лобовом стекле, радар и приборы. Аркадный авиасимулятор, догфайт.">
+
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{width:100%;height:100%;overflow:hidden;background:#0d1116;color:#fff;font-family:"Segoe UI",Roboto,Arial,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:none}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #hud{pointer-events:none}
+  body.playing #gl,body.playing #hud{cursor:none}
+  .screen{position:fixed;inset:0;display:none;z-index:5}
+  .screen.show{display:flex}
+  .panel{background:linear-gradient(160deg,rgba(14,22,32,.86),rgba(8,12,18,.78));border:1px solid rgba(160,200,235,.18);border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.45);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+  h1{font-size:clamp(28px,5.4vmin,54px);font-weight:900;letter-spacing:.04em;line-height:1;text-transform:uppercase}
+  h1 .star{color:#e0322b}
+  .sub{opacity:.75;margin:8px 0 22px;font-size:clamp(13px,2vmin,17px)}
+  .btn{display:block;width:100%;border:0;border-radius:12px;padding:14px 18px;margin:8px 0;font:800 clamp(14px,2.3vmin,19px) "Segoe UI",Roboto,Arial,sans-serif;letter-spacing:.06em;color:#fff;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.14);cursor:pointer;transition:transform .08s,background .15s;text-transform:uppercase}
+  .btn:hover{background:rgba(255,255,255,.16)}
+  .btn:active{transform:scale(.97)}
+  .btn.primary{background:linear-gradient(180deg,#e2463c,#b5231c);border-color:#ff7b70;box-shadow:0 6px 20px rgba(220,50,40,.35)}
+  .btn.primary:hover{background:linear-gradient(180deg,#ef544a,#c22a22)}
+  .btn.ad{background:linear-gradient(180deg,#2f7d4f,#1f5c38);border-color:#58c486}
+  .btn.ad small{font-weight:600;opacity:.7;font-size:.7em;margin-left:6px;text-transform:lowercase}
+  .btn:disabled{opacity:.4;cursor:default}
+  #scr-menu{align-items:center;padding:4vmin}
+  #scr-menu .panel{width:min(420px,88vw);padding:clamp(18px,4vmin,34px)}
+  #scr-menu{overflow-y:auto}
+  #scr-menu .panel{margin:auto}
+  @media (pointer:coarse){ #scr-menu .help{display:none} }
+  @media (max-height:500px){ #scr-menu .panel{padding:12px 18px} #scr-menu h1{font-size:22px;margin-bottom:2px} #scr-menu .sub{margin-bottom:4px;font-size:11px} #scr-menu .btn{padding:8px 12px;margin:5px 0} #scr-menu .stats{margin-top:8px} }
+  .stats{display:flex;gap:18px;margin-top:16px;font-size:clamp(13px,2vmin,16px);opacity:.9}
+  .stats b{color:#ffc44d}
+  .help{margin-top:16px;font-size:12px;line-height:1.55;opacity:.6}
+  .help b{color:#bfe3ff;font-weight:700}
+  #scr-hangar{flex-direction:column;justify-content:flex-end;align-items:center;padding:3vmin}
+  #scr-hangar .top{position:absolute;top:3vmin;left:3vmin;right:3vmin;display:flex;justify-content:space-between;align-items:center}
+  .coins{font-weight:800;font-size:clamp(15px,2.4vmin,20px)}
+  .coins b{color:#ffc44d}
+  .cards{display:flex;gap:2vmin;flex-wrap:wrap;justify-content:center;width:100%}
+  .card{width:min(300px,30vw);min-width:220px;padding:16px;cursor:pointer;transition:border-color .15s,transform .15s}
+  .card.sel{border-color:#ff6b60;transform:translateY(-4px)}
+  #scr-hangar .cards{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;padding:6px 2px 10px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}
+  #scr-hangar .card{flex:0 0 auto;width:min(250px,64vw);min-width:0;padding:12px 14px;scroll-snap-align:start}
+  #scr-hangar .card p{min-height:0;font-size:11px}
+  #scr-hangar .top .btn.ad{width:auto;margin:0 12px;padding:10px 16px;font-size:clamp(11px,1.8vmin,15px)}
+  @media (max-height:520px){ #scr-hangar .card p{display:none} #scr-hangar .card h3{font-size:18px} #scr-hangar .card .bar{margin:2px 0} }
+  #scr-modes{align-items:center;justify-content:center;padding:3vmin}
+  .modes{display:grid!important;grid-template-columns:repeat(4,minmax(0,240px));justify-content:center;margin-top:52px}
+  .modes .card{width:auto!important;min-width:0!important}
+  @media (max-width:980px){ .modes{grid-template-columns:repeat(2,minmax(0,300px))} }
+  @media (max-height:480px){ .modes .card{padding:8px 10px} .modes .card h3{font-size:16px} .modes .card p{font-size:10.5px;margin-bottom:2px} .mico{font-size:22px;margin-bottom:2px} .modes{margin-top:44px;gap:8px} }
+  #scr-modes .top{position:absolute;top:3vmin;left:3vmin;right:3vmin;display:flex;justify-content:space-between;align-items:center}
+  .modes .card{text-align:center}
+  .modes .card:hover{border-color:#8DFFEA;transform:translateY(-4px)}
+  .mico{font-size:clamp(28px,6vmin,46px);line-height:1;margin-bottom:6px;color:#ffcf6a}
+  .mrec{font-size:12px;opacity:.75;font-weight:700;color:#8DFFEA}
+  .btn.ad:disabled{opacity:.45;cursor:default}
+  #rotate{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;text-align:center;background:#0b1016;color:#fff;font:800 18px "Segoe UI",Arial;padding:30px}
+  #rotate .rph{font-size:54px;margin-bottom:14px}
+  body.portrait #rotate{display:flex}
+  #toast{position:fixed;left:50%;top:14%;transform:translateX(-50%);z-index:60;background:rgba(20,60,40,.92);border:1px solid #58c486;color:#fff;font:800 15px "Segoe UI",Arial;padding:12px 20px;border-radius:12px;display:none;text-align:center;pointer-events:none}
+  #hud-base{position:absolute;top:8px;left:50%;transform:translateX(-50%);display:none;font:800 13px "Segoe UI",Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:5;pointer-events:none;text-align:center}
+  #hud-base i{display:block;width:180px;height:8px;margin-top:3px;background:rgba(255,255,255,.15);border-radius:4px;overflow:hidden}
+  #hud-base em{display:block;height:100%;background:#58c486}
+  body.playing.mdefense #hud-base{display:block}
+  .card h3{font-size:22px;font-weight:900;margin-bottom:4px}
+  .card p{font-size:12px;opacity:.7;min-height:32px;margin-bottom:8px}
+  .bar{display:flex;align-items:center;gap:8px;font-size:11px;opacity:.9;margin:3px 0}
+  .bar span{width:96px}
+  .bar i{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden;display:block}
+  .bar i em{display:block;height:100%;background:linear-gradient(90deg,#4fb2ff,#7dffa0)}
+  .card .btn{margin-top:12px;padding:10px}
+  .backbtn{width:auto;display:inline-block;padding:10px 22px}
+  .center{align-items:center;justify-content:center}
+  .dlg{width:min(440px,90vw);padding:clamp(18px,4vmin,30px);text-align:center}
+  .dlg h2{font-size:clamp(22px,4vmin,34px);font-weight:900;margin-bottom:14px;letter-spacing:.04em}
+  .row{display:flex;justify-content:space-between;padding:8px 2px;border-bottom:1px solid rgba(255,255,255,.08);font-size:15px}
+  .row b{color:#ffc44d}
+  .rec{color:#7dffa0;font-weight:900;margin:10px 0 4px;letter-spacing:.08em}
+  .opt{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:15px}
+  .opt button{min-width:130px;padding:8px 12px;border-radius:9px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;font:700 14px "Segoe UI",Roboto,Arial,sans-serif;cursor:pointer}
+  #gamebtns{position:fixed;top:44px;right:12px;display:none;gap:8px;z-index:4}
+  body.touch #gamebtns{top:8px;right:8px}
+  body.touch .gbtn{width:38px;height:38px;border-radius:10px;font-size:12px}
+  body.playing #gamebtns{display:flex}
+  .gbtn{width:44px;height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(10,16,22,.55);color:#fff;font:800 14px "Segoe UI",Arial,sans-serif;cursor:pointer}
+  #touch{position:fixed;inset:0;z-index:3;display:none;pointer-events:none}
+  body.playing.touch #touch{display:block}
+  #stickzone{position:absolute;left:0;top:15%;bottom:0;width:48%;pointer-events:auto}
+  #stickbase{position:absolute;width:130px;height:130px;margin:-65px 0 0 -65px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(255,255,255,.06);display:none}
+  #stickknob{position:absolute;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(255,255,255,.35);display:none}
+  .tbtn{position:absolute;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(20,26,32,.45);color:#fff;font:800 13px "Segoe UI",Arial,sans-serif;display:flex;align-items:center;justify-content:center;pointer-events:auto;text-align:center}
+  .tbtn.on{background:rgba(255,80,60,.5)}
+  #lookzone{position:absolute;right:0;top:15%;bottom:0;width:50%;pointer-events:auto}
+  #t-fire{width:88px;height:88px;right:78px;bottom:22px;border-color:rgba(255,120,100,.7);background:rgba(120,20,15,.38)}
+  #t-msl{width:58px;height:58px;right:176px;bottom:34px;font-size:12px}
+  #t-flr{width:50px;height:50px;right:104px;bottom:122px;font-size:11px}
+  .badge{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;border-radius:10px;background:#0c1418;border:1px solid rgba(255,255,255,.4);font:800 11px/18px Arial;font-style:normal;text-align:center;padding:0 4px}
+  .tbtn{opacity:.85}
+  #t-ej{width:84px;height:84px;left:50%;top:22%;margin-left:-42px;display:none;background:rgba(220,30,30,.75);border-color:#ff9a90;animation:blink .6s infinite alternate}
+  body.crit #t-ej{display:flex}
+  #t-cob{width:92px;height:92px;right:24px;top:22%;display:none;background:rgba(240,150,20,.8);border-color:#ffd38a;color:#1a1000;animation:blink2 .5s infinite alternate}
+  body.tail #t-cob{display:flex}
+  #t-gear{width:56px;height:56px;right:100px;top:128px;display:none;background:rgba(40,120,200,.6)}
+  body.base #t-gear{display:flex}
+  #t-land{width:56px;height:56px;right:100px;top:62px;display:none;background:rgba(40,160,110,.6);font-size:10px}
+  body.base #t-land,body.hurt #t-land,body.auto #t-land{display:flex}
+  body.auto #t-land{background:rgba(220,140,40,.75)}
+  #t-ext{width:66px;height:66px;left:50%;top:40%;margin-left:-33px;display:none;background:rgba(230,110,20,.75);border-color:#ffc070}
+  body.fire #t-ext{display:flex}
+  #t-map{width:auto;height:28px;border-radius:9px;padding:0 10px;left:8px;top:44px;font-size:11px}
+  @keyframes blink2{to{background:rgba(160,90,0,.8)}}
+  @keyframes blink{to{background:rgba(120,10,10,.75)}}
+  #t-thr{position:absolute;right:14px;bottom:22px;width:42px;height:40%;border-radius:26px;border:2px solid rgba(255,255,255,.35);background:rgba(20,26,32,.45);pointer-events:auto}
+  #t-thr i{position:absolute;left:4px;right:4px;bottom:4px;border-radius:20px;background:linear-gradient(0deg,#ff7a3d,#ffd36b);display:block}
+  #t-thr span{position:absolute;top:-22px;left:0;right:0;text-align:center;font:700 11px Arial;opacity:.8}
+  #scr-loading{align-items:center;justify-content:center;flex-direction:column;background:radial-gradient(circle at 50% 40%,#1d2c3c,#0b0f14)}
+  #scr-loading .ld{margin-top:18px;opacity:.7}
+  .lb{max-height:92vh;overflow:auto}
+  .lbh{text-align:left;font-weight:800;opacity:.7;margin:10px 0 4px;font-size:13px;text-transform:uppercase;letter-spacing:.06em}
+  .lrow{display:flex;gap:10px;align-items:center;padding:7px 8px;border-radius:8px;font-size:14px;text-align:left}
+  .lrow:nth-child(odd){background:rgba(255,255,255,.04)}
+  .lrow b{width:26px;color:#ffc44d}
+  .lrow span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lrow i{font-style:normal;font-weight:800}
+  .lrow.me{background:rgba(226,70,60,.25)}
+  .lempty{opacity:.6;padding:10px;font-size:14px}
+  .ups{margin-top:8px;border-top:1px solid rgba(255,255,255,.1);padding-top:6px}
+  .uprow{display:flex;align-items:center;gap:8px;font-size:12px;margin:4px 0}
+  .uprow span{width:80px;opacity:.85}.uprow em{flex:1;font-style:normal;color:#ffc44d;letter-spacing:2px}
+  .upbtn{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:7px;padding:4px 8px;font:700 11px Arial;cursor:pointer;min-width:64px}
+  .upbtn:disabled{opacity:.4;cursor:default}
+  #err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:20px;z-index:20;background:#0b0f14}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="hud"></canvas>
+
+<div id="scr-loading" class="screen show"><h1><span class="star">★</span> <span data-t="title">НЕБЕСНЫЙ ЩИТ</span></h1><div class="ld" data-t="loading">Загрузка…</div></div>
+
+<div id="scr-menu" class="screen">
+  <div class="panel">
+    <h1><span class="star">★</span> <span data-t="title"></span></h1>
+    <div class="sub" data-t="sub"></div>
+    <button class="btn primary" id="b-play" data-t="play"></button>
+    <button class="btn" id="b-hangar" data-t="hangar"></button>
+    <button class="btn" id="b-leaders" data-t="leaders"></button>
+    <button class="btn" id="b-settings" data-t="settings"></button>
+    <button class="btn ad" id="b-adcoins"></button>
+    <div class="stats"><span><span data-t="best"></span>: <b id="m-best">0</b></span><span><span data-t="coins"></span>: <b id="m-coins">0</b></span></div>
+    <div class="help" id="m-help"></div>
+  </div>
+</div>
+
+<div id="scr-modes" class="screen">
+  <div class="top"><button class="btn backbtn" id="b-mback" data-t="back"></button><div class="coins"><span data-t="selMode"></span></div></div>
+  <div class="cards modes">
+    <div class="panel card mode" data-mode="endless"><div class="mico">∞</div><h3 data-t="mEndless"></h3><p data-t="mEndlessD"></p><div class="mrec"></div></div>
+    <div class="panel card mode" data-mode="defense"><div class="mico">⛨</div><h3 data-t="mDefense"></h3><p data-t="mDefenseD"></p><div class="mrec"></div></div>
+    <div class="panel card mode" data-mode="duel"><div class="mico">⚔</div><h3 data-t="mDuel"></h3><p data-t="mDuelD"></p><div class="mrec"></div></div>
+    <div class="panel card mode" data-mode="free"><div class="mico">✈</div><h3 data-t="mFree"></h3><p data-t="mFreeD"></p><div class="mrec"></div></div>
+  </div>
+</div>
+
+<div id="scr-hangar" class="screen">
+  <div class="top"><button class="btn backbtn" id="b-hback" data-t="back"></button><div class="coins"><span data-t="coins"></span>: <b id="h-coins">0</b></div></div>
+  <div class="cards" id="cards"></div>
+</div>
+
+<div id="scr-leaders" class="screen center">
+  <div class="panel dlg lb">
+    <h2 data-t="leaders"></h2>
+    <div id="lb-world-wrap"><div class="lbh" data-t="lbWorld"></div><div id="lb-world"></div></div>
+    <div class="lbh" data-t="lbLocal"></div><div id="lb-local"></div>
+    <button class="btn" id="b-lback" data-t="back" style="margin-top:14px"></button>
+  </div>
+</div>
+
+<div id="scr-settings" class="screen center">
+  <div class="panel dlg">
+    <h2 data-t="settings"></h2>
+    <div class="opt"><span data-t="sound"></span><button id="o-sound"></button></div>
+    <div class="opt"><span data-t="control"></span><button id="o-ctrl"></button></div>
+    <div class="opt"><span data-t="invert"></span><button id="o-inv"></button></div>
+    <div class="opt"><span data-t="quality"></span><button id="o-q"></button></div>
+    <div class="opt"><span data-t="camera"></span><button id="o-cam"></button></div>
+    <div class="opt"><span data-t="assist"></span><button id="o-assist"></button></div>
+    <div class="opt"><span data-t="autofire"></span><button id="o-auto"></button></div>
+    <div class="opt"><span data-t="sens"></span><button id="o-sens"></button></div>
+    <div class="opt"><span data-t="wingman"></span><button id="o-wing"></button></div>
+    <div class="opt"><span data-t="voiceOpt"></span><button id="o-voice"></button></div>
+    <div class="help" id="s-help"></div>
+    <button class="btn" id="b-sback" data-t="back" style="margin-top:16px"></button>
+  </div>
+</div>
+
+<div id="scr-pause" class="screen center">
+  <div class="panel dlg">
+    <h2 data-t="paused"></h2>
+    <button class="btn primary" id="b-resume" data-t="resume"></button>
+    <button class="btn" id="b-pland" data-t="autoBtn"></button>
+    <button class="btn ad" id="b-pammo" data-t="ammoAd"></button>
+    <button class="btn" id="b-psettings" data-t="settings"></button>
+    <button class="btn" id="b-pmenu" data-t="toMenu"></button>
+  </div>
+</div>
+
+<div id="scr-over" class="screen center">
+  <div class="panel dlg">
+    <h2 data-t="over"></h2>
+    <div class="row"><span data-t="waveR"></span><b id="o-wave">0</b></div>
+    <div class="row"><span data-t="kills"></span><b id="o-kills">0</b></div>
+    <div class="row"><span data-t="score"></span><b id="o-score">0</b></div>
+    <div class="row"><span data-t="best"></span><b id="o-best">0</b></div>
+    <div class="row"><span data-t="earned"></span><b id="o-coins">0</b></div>
+    <div class="rec" id="o-rec" data-t="record"></div>
+    <div class="rec" id="o-ejb" data-t="ejectBonus" style="color:#56c8ff"></div>
+    <button class="btn ad" id="b-revive"><span data-t="revive"></span><small data-t="ad"></small></button>
+    <button class="btn ad" id="b-double"><span data-t="double"></span><small data-t="ad"></small></button>
+    <button class="btn primary" id="b-again" data-t="again"></button>
+    <button class="btn" id="b-omenu" data-t="toMenu"></button>
+  </div>
+</div>
+
+<div id="rotate"><div><div class="rph">📱↻</div><span data-t="rotate"></span></div></div>
+<div id="toast"></div>
+<div id="hud-base"><span data-t="baseHP"></span> <b id="hb-v">100%</b><i><em id="hb-bar" style="width:100%"></em></i></div>
+<div id="gamebtns"><button class="gbtn" id="g-view">◉</button><button class="gbtn" id="g-pause">II</button></div>
+
+<div id="touch">
+  <div id="stickzone"></div><div id="lookzone"></div><div id="stickbase"></div><div id="stickknob"></div>
+  <div class="tbtn" id="t-fire"><span data-t="fire"></span><i class="badge" id="b-ammo"></i></div>
+  <div class="tbtn" id="t-msl"><span data-t="rocket"></span><i class="badge" id="b-msl"></i></div>
+  <div class="tbtn" id="t-flr"><span data-t="flares"></span><i class="badge" id="b-flr"></i></div>
+  <div class="tbtn" id="t-ej" data-t="ejectBtn"></div>
+  <div class="tbtn" id="t-cob" data-t="cobraBtn"></div>
+  <div class="tbtn" id="t-gear" data-t="gearBtn"></div>
+  <div class="tbtn" id="t-land" data-t="landBtn"></div>
+  <div class="tbtn" id="t-ext" data-t="extBtn"></div>
+  <div class="tbtn" id="t-map" data-t="mapBtn"></div>
+  <div id="t-thr"><span>РУД</span><i></i></div>
+</div>
+<div id="err"></div>
+
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script async src="https://sad.adsgram.ai/js/sad.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/core.js"></script>
+<script src="js/world.js"></script>
+<script src="js/models.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/sdk.js"></script>
+<script src="js/voice.js"></script>
+<script src="js/game.js"></script>
+<script src="js/hud.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+id	voice	text
+alt	informer_female	Altitude! Pull up
+speed	informer_female	Speed low
+aoa	informer_female	Critical angle of attack
+overg	informer_female	Over-G
+fireL	informer_female	Fire, left engine
+fireR	informer_female	Fire, right engine
+fire1	informer_female	Engine fire
+engL	informer_female	Left engine failure
+engR	informer_female	Right engine failure
+eng1	informer_female	Engine failure
+hydro	informer_female	Hydraulic failure
+wing	informer_female	Wing damaged
+rollFail	informer_female	Roll control failure
+autoOn	informer_female	Auto approach engaged
+fuel	informer_female	Fuel leak
+hit	informer_female	We are hit
+missileB	informer_female	Missile, six o'clock
+missileF	informer_female	Missile, twelve o'clock
+missileL	informer_female	Missile, left
+missileR	informer_female	Missile, right
+lock	informer_female	Lock. Clear to fire
+noMsl	informer_female	Missiles expended
+noFlr	informer_female	Flares expended
+overheat	informer_female	Gun overheat
+gloc	controller_male	Falcon-1, come in! Respond!
+cobra	informer_female	Cobra!
+cobraOk	controller_male	He overshot! He's in front — engage!
+approach	controller_male	Cleared to land, runway clear
+gearDown	informer_female	Gear down
+gearUp	informer_female	Gear up
+gearWarn	informer_female	Lower the gear
+gearUpWarn	informer_female	Raise the gear
+gearSpeed	informer_female	Too fast for the gear
+noAmmo	informer_female	Gun ammo expended
+wounded	controller_male	Falcon-1, are you hit? Hold on!
+woundHeavy	controller_male	Falcon-1, hang on! Head for home!
+touchdown	controller_male	Touchdown confirmed. Brake
+service	controller_male	Ground crew on it. Repair and rearm
+serviceDone	controller_male	Falcon-1, aircraft ready. Cleared for takeoff
+aa	controller_male	Airfield air defence engaging
+hardLand	controller_male	Hard landing! Gear damaged
+belly	controller_male	Belly landing! Fire crew rolling
+mslMiss	controller_male	Missile missed! Well done!
+wingIn	controller_male	Flight is up. Covering you
+wingDown	controller_male	Wingman down! He ejected
+wingKill	controller_male	Wingman: target down
+resupply	controller_male	Resupply delivered
+ext	informer_female	Fire out
+eject	controller_male	Falcon-1, eject, eject!
+start	controller_male	Falcon-1, this is Ground. Cleared into the area
+wave	controller_male	Falcon-1, group of bandits. Engage!
+bomber	controller_male	Attention! Bomber heading for the airfield. Intercept!
+behind	controller_male	Falcon-1, bandit on your six!
+kill_1	controller_male	Target destroyed
+kill_2	controller_male	Good kill!
+kill_3	controller_male	Nice shot, Falcon!
+multi	controller_male	Excellent! Kill streak!
+clear	controller_male	Air is clear. Great work, Falcon
+baseLost	controller_male	Airfield destroyed. Mission failed
+baseHit	controller_male	Airfield is damaged!
+bomberEsc	controller_male	Bomber broke through! Airfield under attack!
+bounds	controller_male	Falcon-1, leaving the area. Turn back!
+ejected	controller_male	Canopy in sight. Rescue team is on the way
+lost	controller_male	Falcon-1, respond! Contact lost
+revive	controller_male	Falcon-1, read you. Continue the mission
