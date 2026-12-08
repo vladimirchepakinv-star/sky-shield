@@ -65,6 +65,7 @@ const G = {
     this.parts = []; this.bullets = []; this.missiles = []; this.flareObjs = []; this.enemies = []; this.msgs = []; this.debris = []; this.hitTexts = []; this.cracks = [];
     const P = this.player = new Plane(planeId, spec, true);
     P.p = [World.AB[0], 1300, World.AB[1] - 1200]; P.q = Q.id(); P.speed = 230; P.thr = 0.75; this.resetAim();
+    this.st = { shots: 0, hits: 0, bombers: 0, lands: 0, mslHits: 0 }; this.coinMul = 1; this.repKit = 0; this.statLast = null;
     this.wave = 1; this.score = 0; this.kills = 0; this.combo = 0; this.comboT = 0; this.waveT = 2.5; this.waveClear = false;
     this.lock = { cand: null, t: 0, locked: false }; this.heat = 0; this.overheat = false; this.outT = 0; this.deathT = 0; this.revived = false;
     this.shake = 0; this.dmgFlash = 0; this.invuln = 3; this.cobra = null; this.auto = null; this.cobraCD = 0; this.cobraAimT = 0; this.onTail = false; this.gStress = 0; this.gFat = 0; this.gloc = 0; this.breathT = 0; this.t = 0; this.mslRegen = 0;
@@ -73,6 +74,7 @@ const G = {
     this.allySlots = [0, 2.5, 5].map(t => ({ t, a: null }));
     if (this.mode === 'duel' || this.mode === 'free' || Main.save.wingman === false) this.allySlots = [];
     this.chute = null; this.critical = false; this.lowAlt = false;
+    if (Main.useInv) Main.useInv(P, this);
   },
 
   // ---------- spawning ----------
@@ -377,6 +379,7 @@ const G = {
     return best ? { e: best, dir: bdir } : null;
   },
   fireGun(e, dir, spd, dmg, spread, life) {
+    if (e.player && this.st) this.st.shots++;
     const d = V.norm([dir[0] + rnd(-spread, spread), dir[1] + rnd(-spread, spread), dir[2] + rnd(-spread, spread)]);
     const off = e.player ? Q.rot(e.q, [-0.9, 0.35, -5]) : V.mul(e.fwd(), 6);
     const p = V.add(e.p, off);
@@ -426,6 +429,7 @@ const G = {
   damage(e, dmg, byPlayer) { this.hit(e, e.p, dmg, 'gun', byPlayer); },
   hit(e, pt, dmg, kind, byPlayer) {
     if (!e.live) return;
+    if (byPlayer && !e.player && this.st) { if (kind === 'gun') this.st.hits++; else if (kind === 'missile') this.st.mslHits++; }
     if (e.player) {
       if (this.invuln > 0) return;
       dmg *= Math.min(1, 0.55 + this.wave * 0.06);
@@ -491,7 +495,7 @@ const G = {
     if (e.ally) { this.msg(e.name + ' ' + T('wingDownTxt'), '#ff8a60', 3); Radio.say('wingDown'); return; }
     if (!byPlayer && e.byAlly) { this.allyKills++; Radio.say('wingKill'); }
     if (byPlayer) {
-      this.kills++; this.comboT > 0 ? this.combo++ : (this.combo = 1); this.comboT = 6;
+      this.kills++; if (e.kind === 'bomber') this.st.bombers++; this.comboT > 0 ? this.combo++ : (this.combo = 1); this.comboT = 6;
       const pts = e.spec.score * Math.min(this.combo, 5);
       this.score += pts;
       this.msg((e.kind === 'bomber' ? T('bomberKill') : T('kill')) + '  +' + pts + (this.combo > 1 ? '  ×' + Math.min(this.combo, 5) : ''), '#7dffa0', 2.2);
@@ -639,7 +643,7 @@ const G = {
     const f = P.fwd(), r = P.right(), u = P.up(), bank = Math.atan2(-r[1], u[1]), pitch = Math.asin(clamp(f[1], -1, 1));
     const aligned = Math.abs(f[0]) < 0.42, vs = -P.vel[1];
     const attitude = rw && aligned && Math.abs(bank) < 0.45 && pitch > -0.2 && pitch < 0.5 && !P.lost.l && !P.lost.r;
-    const land = (kind) => { P.onGround = true; P.p[1] = gh + (P.belly ? 1.2 : 2.4); this.service = 0; this.serviced = false; this.landKind = kind; Snd.noise(0.4, 700, 150, 0.5); };
+    const land = (kind) => { this.st.lands++; P.onGround = true; P.p[1] = gh + (P.belly ? 1.2 : 2.4); this.service = 0; this.serviced = false; this.landKind = kind; Snd.noise(0.4, 700, 150, 0.5); };
     if (attitude && P.gear && vs < 10 && P.speed < 132) { this.auto = null; P.thr = 0; land('soft'); this.msg(T('touchTxt'), '#7dffa0', 3); Radio.say('touchdown'); }
     else if (attitude && P.gear && vs < 18 && P.speed < 158) { this.auto = null; P.thr = 0;
       land('hard'); P.gearBroken = true; this.shake = 1; P.hp -= P.spec.hp * 0.3; P.mod.wl *= 0.75; P.mod.wr *= 0.75; this.cracks.length < 2 && this.crack();
@@ -941,6 +945,10 @@ const G = {
       this.critical = !P.dead && !P.onGround && (P.lost.l || P.lost.r || P.hp < P.spec.hp * 0.25 || (P.fire > 0 && P.mod.eng <= 0 && P.ext <= 0) || P.mod.tail <= 0 ||
         (P.mod.eng <= 0 && !this.nearBase && (P.speed < 150 || P.vel[1] < -20)));
       this.faultsUpdate(P);
+      if (this.critical && this.repKit > 0 && !P.lost.l && !P.lost.r) { // repair kit from the shop
+        this.repKit = 0; P.hp = Math.min(P.spec.hp, P.hp + P.spec.hp * 0.5); for (const k in P.mmax) P.mod[k] = Math.max(P.mod[k], P.mmax[k] * 0.6); P.fire = 0; P.leak = false;
+        this.msg(T('repUsed'), '#7dffa0', 3); Snd.fanfare(); this.critical = false;
+      }
       if (this.critical && !this.wasCrit) { Snd.critHit(); this.alarmT = 0.5; this.shake = Math.max(this.shake, 1); YSDK.haptic('heavy'); }
       this.wasCrit = this.critical;
       if (this.critical) { this.alarmT -= dt; if (this.alarmT <= 0) { this.alarmT = 1.35; Snd.alarm(); } }

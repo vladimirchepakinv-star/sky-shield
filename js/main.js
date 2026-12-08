@@ -2,11 +2,11 @@
 // ================= App / UI / input / loop =================
 const $ = id => document.getElementById(id);
 const Main = {
-  save: { coins: 0, best: 0, owned: ['mig29'], sel: 'mig29', sound: true, ctrl: 'mouse', invert: false, quality: 1, view: 'fp', assist: true, autofire: false, sens: 1, records: [], up: {}, wingman: true, bestBy: {}, adT: 0, voice: true },
+  save: { coins: 0, best: 0, owned: ['mig29'], sel: 'mig29', sound: true, ctrl: 'mouse', invert: false, quality: 1, view: 'fp', assist: true, autofire: false, sens: 1, records: [], up: {}, wingman: true, bestBy: {}, adT: 0, voice: true, stats: {}, inv: {}, adItemT: {} },
   paused: false, adOpen: false, earned: 0, doubled: false,
 
   async boot() {
-    this.bootT = Date.now(); setInterval(() => { if (this.screen === 'menu' || this.screen === 'hangar') this.adBtn(); }, 1000);
+    this.bootT = Date.now(); setInterval(() => { if (this.screen === 'menu' || this.screen === 'hangar') this.adBtn(); if (this.screen === 'shop' && !this.adOpen) this.renderShop(); }, 1000);
     try {
       GL.init($('gl')); HUD.init($('hud'));
     } catch (e) { $('err').style.display = 'flex'; $('err').textContent = 'WebGL недоступен / WebGL not available'; return; }
@@ -45,6 +45,8 @@ const Main = {
     this.screen = name;
     try { const bb = YSDK.tg && YSDK.tg.BackButton; if (bb) { const map = { hangar: 'b-hback', modes: 'b-mback', leaders: 'b-lback', settings: 'b-sback' }; if (map[name]) { bb.offClick(this.bbFn || (() => { })); this.bbFn = () => $(map[name]).click(); bb.onClick(this.bbFn); bb.show(); } else bb.hide(); } } catch (e) { }
     if (name === 'menu') { $('m-best').textContent = this.save.best; $('m-coins').textContent = this.save.coins; $('m-help').innerHTML = Input.mode === 'mouse' ? T('helpMouse') : T('helpKb'); }
+    if (name === 'menu') this.renderStats();
+    if (name === 'shop') this.renderShop();
     if (name === 'hangar') { this.renderCards(); const sc = document.querySelector('#cards .card.sel'); if (sc) setTimeout(() => sc.scrollIntoView({ inline: 'center', block: 'nearest' }), 30); }
     if (name === 'modes') document.querySelectorAll('.card.mode').forEach(el => { const m = el.dataset.mode, b = (this.save.bestBy || {})[m]; el.querySelector('.mrec').textContent = m !== 'free' && b ? T('recShort') + ': ' + b : ''; });
     if (name === 'menu' || name === 'hangar') { this.adBtn(); const b = $('b-adcoins'); if (name === 'hangar') $('h-coins').parentNode.before(b); else $('b-settings').after(b); }
@@ -108,18 +110,19 @@ const Main = {
   pause(p) {
     if (G.state !== 'play' || (G.player && G.player.dead)) return;
     this.paused = p;
-    if (p) { this.exitLock(); this.show('pause'); Snd.silence(); Snd.setPaused(true); YSDK.gameplay(false); document.body.classList.remove('playing'); Input.lmb = false; }
+    if (p) { this.exitLock(); this.show('pause'); $('b-pammo').style.display = G.ammoAdUsed || this.mode === 'free' ? 'none' : 'block'; Snd.silence(); Snd.setPaused(true); YSDK.gameplay(false); document.body.classList.remove('playing'); Input.lmb = false; }
     else { this.show(null); this.requestLock(); Snd.setPaused(this.adOpen); document.body.classList.add('playing'); YSDK.gameplay(true); this.last = performance.now(); }
   },
   extPause(p) {
     this.adOpen = p; Snd.setPaused(p);
     if (p && G.state === 'play' && !this.paused) this.pause(true);
   },
-  gameOver() {
+  async gameOver() {
     G.state = 'over'; document.body.classList.remove('playing'); this.exitLock();
     Snd.silence();
     const md = this.mode || 'endless';
-    this.earned = md === 'free' ? 0 : Math.floor(G.score / 20 * (G.deathCause === 'eject' ? 1.25 : 1) * (md === 'duel' ? 1.3 : 1));
+    this.earned = md === 'free' ? 0 : Math.floor(G.score / 20 * (G.deathCause === 'eject' ? 1.25 : 1) * (md === 'duel' ? 1.3 : 1) * (G.coinMul || 1));
+    this.recordStats(md);
     document.querySelector('#scr-over h2').textContent = G.deathCause === 'base' ? T('baseLostTxt') : G.deathCause === 'eject' ? T('ejected') : T('over');
     $('o-ejb').style.display = G.deathCause === 'eject' ? 'block' : 'none';
     this.save.coins += this.earned;
@@ -132,7 +135,72 @@ const Main = {
     $('o-rec').style.display = rec && G.score > 0 ? 'block' : 'none';
     $('b-revive').style.display = G.revived || md === 'free' ? 'none' : 'block';
     $('b-double').style.display = this.earned > 0 && !this.doubled ? 'block' : 'none';
-    this.show('over');
+    // Adsgram interstitial: natural break right after a defeat, at most once per 3 minutes, never mid-sortie
+    const now = Date.now();
+    if (md !== 'free' && G.t > 40 && now - (this.lastInter || 0) > 180000 && now - (this.bootT || now) > 60000) {
+      this.lastInter = now; await YSDK.fullscreen(() => { this.adOpen = true; Snd.setPaused(true); }, () => { this.adOpen = false; Snd.setPaused(false); });
+    }
+    if (G.state === 'over') this.show('over');
+  },
+  // lifetime pilot statistics (deltas, so a revived sortie is not counted twice)
+  recordStats(md) {
+    const S = this.save.stats = this.save.stats || {}, st = G.st || {}, L = G.statLast || (G.statLast = { kills: 0, t: 0, shots: 0, hits: 0, bombers: 0, lands: 0 });
+    const add = (k, v) => S[k] = (S[k] || 0) + Math.max(0, v);
+    add('kills', G.kills - L.kills); add('time', G.t - L.t); add('shots', (st.shots || 0) - L.shots); add('hits', (st.hits || 0) - L.hits);
+    add('bombers', (st.bombers || 0) - L.bombers); add('lands', (st.lands || 0) - L.lands);
+    if (!G.revived) add('sorties', 1);
+    add('deaths', 1);
+    if (md === 'duel') S.aces = Math.max(S.aces || 0, G.kills);
+    G.statLast = { kills: G.kills, t: G.t, shots: st.shots || 0, hits: st.hits || 0, bombers: st.bombers || 0, lands: st.lands || 0 };
+  },
+  renderStats() {
+    const S = this.save.stats || {}, k = $('s-kills'); if (!k) return;
+    k.textContent = S.kills || 0;
+    const h = Math.floor((S.time || 0) / 3600), m = Math.floor((S.time || 0) % 3600 / 60);
+    const acc = S.shots ? Math.round(100 * (S.hits || 0) / S.shots) + '%' : '—';
+    const best = Math.max(...Object.values(this.save.bestBy || {}).concat([this.save.best || 0]));
+    const cell = (v, l) => `<div><b>${v}</b><span>${T(l)}</span></div>`;
+    $('s-grid').innerHTML = cell(S.sorties || 0, 'sSorties') + cell(h ? h + 'ч ' + m + 'м' : m + ' мин', 'sTime') + cell(acc, 'sAcc') + cell(best, 'sBest') + cell(S.bombers || 0, 'sBombers') + cell(S.lands || 0, 'sLands');
+  },
+  // ---------- shop: consumables for the next sortie (coins, or a rewarded ad for the cheap ones) ----------
+  ITEMS: [
+    { id: 'msl', ico: '🚀', p: 200, ad: true }, { id: 'flr', ico: '🎆', p: 120, ad: true }, { id: 'ext', ico: '🧯', p: 150, ad: true },
+    { id: 'arm', ico: '🛡', p: 300 }, { id: 'rep', ico: '🔧', p: 350 }, { id: 'x2', ico: '💰', p: 400 },
+  ],
+  renderShop() {
+    const inv = this.save.inv = this.save.inv || {}, box = $('shop-cards'); $('sh-coins').textContent = this.save.coins;
+    const now = Date.now(), coolAd = 300000;
+    let html = `<div class="panel card"><div class="ico">🪙</div><h3>${T('freeCoins')}</h3><p>${T('freeCoinsD')}</p><div class="own"></div><button class="btn ad" id="sh-ad"></button></div>`;
+    for (const it of this.ITEMS) {
+      const n = inv[it.id] || 0, adLeft = coolAd - (now - ((this.save.adItemT || {})[it.id] || 0));
+      html += `<div class="panel card"><div class="ico">${it.ico}</div><h3>${T('i' + it.id[0].toUpperCase() + it.id.slice(1))}</h3><p>${T('i' + it.id[0].toUpperCase() + it.id.slice(1) + 'D')}</p>` +
+        `<div class="own">${n ? T('owned') + ': ' + n : ''}</div><button class="btn primary" data-buy="${it.id}" ${n >= 3 ? 'disabled' : ''}>${T('buy')} · ${it.p} 🪙</button>` +
+        (it.ad ? `<button class="btn ad" data-adbuy="${it.id}" ${n >= 3 || adLeft > 0 ? 'disabled' : ''}>${adLeft > 0 ? T('adWait') + ' ' + Math.ceil(adLeft / 60000) + ' мин' : '▶ ' + T('adFree')}</button>` : '') + `</div>`;
+    }
+    box.innerHTML = html;
+    const ab = $('sh-ad'), left = 300 - (now - (this.save.adT || 0)) / 1000;
+    ab.disabled = left > 0; ab.textContent = left > 0 ? T('adWait') + ' ' + Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0') : T('adCoins');
+    ab.onclick = () => { Snd.click(); $('b-adcoins').click(); };
+    box.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => {
+      Snd.click(); const it = this.ITEMS.find(x => x.id === b.dataset.buy);
+      if (this.save.coins < it.p) { this.toast(T('noCoins')); return; }
+      this.save.coins -= it.p; inv[it.id] = (inv[it.id] || 0) + 1; this.persist(); Snd.fanfare(); YSDK.haptic('ok'); this.toast(T('bought') + ': ' + T('i' + it.id[0].toUpperCase() + it.id.slice(1))); this.renderShop();
+    });
+    box.querySelectorAll('[data-adbuy]').forEach(b => b.onclick = async () => {
+      Snd.click(); const id = b.dataset.adbuy;
+      const ok = await YSDK.rewarded(() => { this.adOpen = true; Snd.setPaused(true); }, () => { this.adOpen = false; Snd.setPaused(false); });
+      if (!ok) { this.toast(T('noAds')); return; }
+      inv[id] = (inv[id] || 0) + 1; (this.save.adItemT = this.save.adItemT || {})[id] = Date.now(); this.persist(); Snd.fanfare(); YSDK.haptic('ok'); this.renderShop();
+    });
+  },
+  // consumables are spent automatically at takeoff
+  useInv(P, g) {
+    const inv = this.save.inv = this.save.inv || {}, used = [];
+    const take = (id, fn) => { if ((inv[id] || 0) > 0) { inv[id]--; fn(); used.push(T('i' + id[0].toUpperCase() + id.slice(1))); } };
+    if (this.mode === 'free') return;
+    take('msl', () => P.missiles += 2); take('flr', () => P.flares += 12); take('ext', () => P.ext += 1);
+    take('arm', () => { P.hp = P.spec.hp * 1.25; }); take('rep', () => g.repKit = 1); take('x2', () => g.coinMul = 2);
+    if (used.length) { this.persist(); setTimeout(() => g.msg(T('invUsed') + ': ' + used.join(', '), '#8DFFEA', 4), 2600); }
   },
   toMenu() {
     G.state = 'menu'; this.paused = false; document.body.classList.remove('playing');
@@ -218,11 +286,13 @@ const Main = {
       const ok = await YSDK.rewarded(() => { this.adOpen = true; Snd.setPaused(true); }, () => { this.adOpen = false; Snd.setPaused(false); });
       if (!ok) { this.toast(T('noAds')); return; }
       this.save.coins += 100; this.save.adT = Date.now(); YSDK.haptic('ok'); this.persist(); Snd.fanfare();
-      if (this.screen === 'menu') $('m-coins').textContent = this.save.coins; if (this.screen === 'hangar') this.renderCards(); this.adBtn();
+      if (this.screen === 'menu') $('m-coins').textContent = this.save.coins; if (this.screen === 'hangar') this.renderCards(); if (this.screen === 'shop') this.renderShop(); this.adBtn();
     });
     on('b-leaders', () => this.showLeaders());
     on('b-lback', () => this.show('menu'));
     on('b-hangar', () => { G.menuPlane = this.save.sel; this.show('hangar'); });
+    on('b-shop', () => this.show('shop'));
+    on('b-shback', () => this.show('menu'));
     on('b-hback', () => { G.menuPlane = this.save.sel; this.show('menu'); });
     on('b-settings', () => { this.settingsFrom = 'menu'; this.show('settings'); });
     on('b-psettings', () => { this.settingsFrom = 'pause'; this.show('settings'); });
@@ -237,10 +307,17 @@ const Main = {
     on('o-voice', () => { this.save.voice = this.save.voice === false; Radio.on = this.save.voice; if (!Radio.on) Radio.stopAudio(); this.persist(); this.renderSettings(); });
     on('o-wing', () => { this.save.wingman = this.save.wingman === false; this.persist(); this.renderSettings(); });
     on('b-resume', () => this.pause(false));
+    on('b-pammo', async () => {
+      if (G.ammoAdUsed || !G.player) return;
+      const ok = await YSDK.rewarded(() => { this.adOpen = true; Snd.setPaused(true); }, () => { this.adOpen = false; Snd.setPaused(true); });
+      if (!ok) { this.toast(T('noAds')); return; }
+      const P = G.player; G.ammoAdUsed = true; P.missiles = Math.max(P.missiles, P.spec.missiles); P.ammo = P.spec.ammo || 300; P.flares = Math.max(P.flares, P.spec.flares); P.ext = Math.max(P.ext, 1);
+      G.msg(T('ammoAdDone'), '#7dffa0', 3); Snd.fanfare(); YSDK.haptic('ok'); $('b-pammo').style.display = 'none';
+    });
     on('b-pland', () => { this.pause(false); if (G.player && !G.auto) G.toggleAuto(G.player); });
     on('b-pmenu', () => this.toMenu()); // no ads while a sortie is in progress
-    on('b-again', () => this.adThen(() => this.play()));
-    on('b-omenu', () => this.adThen(() => this.toMenu()));
+    on('b-again', () => this.play());
+    on('b-omenu', () => this.toMenu());
     on('b-revive', async () => {
       const ok = await YSDK.rewarded(() => this.extPause(true), () => { this.adOpen = false; Snd.setPaused(false); });
       if (!ok) return;
