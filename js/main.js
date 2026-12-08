@@ -2,7 +2,7 @@
 // ================= App / UI / input / loop =================
 const $ = id => document.getElementById(id);
 const Main = {
-  save: { coins: 0, best: 0, owned: ['mig29'], sel: 'mig29', sound: true, ctrl: 'mouse', invert: false, quality: 1, view: 'fp', assist: true, autofire: true, sens: 1, records: [], up: {}, wingman: true, bestBy: {}, adT: 0, voice: true },
+  save: { coins: 0, best: 0, owned: ['mig29'], sel: 'mig29', sound: true, ctrl: 'mouse', invert: false, quality: 1, view: 'fp', assist: true, autofire: false, sens: 1, records: [], up: {}, wingman: true, bestBy: {}, adT: 0, voice: true },
   paused: false, adOpen: false, earned: 0, doubled: false,
 
   async boot() {
@@ -202,7 +202,6 @@ const Main = {
     $('o-q').textContent = s.quality > 0.8 ? T('high') : T('low');
     $('o-cam').textContent = G.view === 'fp' ? T('cockpit') : T('chase');
     $('o-assist').textContent = s.assist ? T('on') : T('off');
-    $('o-auto').textContent = s.autofire ? T('on') : T('off');
     $('o-wing').textContent = s.wingman !== false ? T('on') : T('off');
     $('o-voice').textContent = s.voice !== false ? T('on') : T('off');
     $('o-sens').textContent = (s.sens || 1) < 0.8 ? T('sLow') : (s.sens || 1) > 1.2 ? T('sHigh') : T('sMid');
@@ -244,7 +243,6 @@ const Main = {
     on('o-sens', () => { const v = this.save.sens || 1; this.save.sens = v < 0.8 ? 1 : v < 1.2 ? 1.5 : 0.6; this.persist(); this.renderSettings(); });
     on('o-voice', () => { this.save.voice = this.save.voice === false; Radio.on = this.save.voice; if (!Radio.on) Radio.stopAudio(); this.persist(); this.renderSettings(); });
     on('o-wing', () => { this.save.wingman = this.save.wingman === false; this.persist(); this.renderSettings(); });
-    on('o-auto', () => { this.save.autofire = !this.save.autofire; this.persist(); this.renderSettings(); });
     on('b-resume', () => this.pause(false));
     on('b-pland', () => { this.pause(false); if (G.player && !G.auto) G.toggleAuto(G.player); });
     on('b-pmenu', () => this.adThen(() => this.toMenu()));

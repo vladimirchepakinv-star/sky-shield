@@ -67,7 +67,7 @@ const G = {
     P.p = [World.AB[0], 1300, World.AB[1] - 1200]; P.q = Q.id(); P.speed = 230; P.thr = 0.75; this.resetAim();
     this.wave = 1; this.score = 0; this.kills = 0; this.combo = 0; this.comboT = 0; this.waveT = 2.5; this.waveClear = false;
     this.lock = { cand: null, t: 0, locked: false }; this.heat = 0; this.overheat = false; this.outT = 0; this.deathT = 0; this.revived = false;
-    this.shake = 0; this.dmgFlash = 0; this.invuln = 3; this.cobra = null; this.auto = null; this.cobraCD = 0; this.cobraAimT = 0; this.onTail = false; this.gStress = 0; this.gloc = 0; this.breathT = 0; this.t = 0; this.mslRegen = 0;
+    this.shake = 0; this.dmgFlash = 0; this.invuln = 3; this.cobra = null; this.auto = null; this.cobraCD = 0; this.cobraAimT = 0; this.onTail = false; this.gStress = 0; this.gFat = 0; this.gloc = 0; this.breathT = 0; this.t = 0; this.mslRegen = 0;
     this.setBanner(T('title'), T({ defense: 'tutDefense', duel: 'tutDuel', free: 'tutFree' }[this.mode] || 'tutorial'), 4.5);
     Radio.reset(); Radio.say('start'); this.anchor = null;
     this.allySlots = [0, 2.5, 5].map(t => ({ t, a: null }));
@@ -202,7 +202,7 @@ const G = {
     e.w[1] += (clamp(rcmd, -1.6, 1.6) * s.roll * (0.6 + 0.4 * cm) - e.w[1]) * Math.min(1, dt * 7);
     // pitch: limited both by control authority and by the structural / pilot G limit (real corner-speed behaviour)
     const auth = clamp((e.speed - 50) / 110, 0.35, 1);
-    const gLim = (e.player ? 10.5 : (e.ally ? 9.5 : 9)) * (1 - 0.35 * wsev) * (e.gear ? 0.6 : 1);
+    const gLim = (e.player ? (e.hard ? 10.5 : this.track ? 8.5 : 7.2) : (e.ally ? 9.5 : 9)) * (1 - 0.35 * wsev) * (e.gear ? 0.6 : 1);
     const wMax = Math.min(s.pitch * cm * auth, (gLim - 1) * 9.8 / Math.max(e.speed, 60)) / auth;
     e.w[0] += (clamp(e.ctl.p * s.pitch * cm, -wMax, wMax) - e.w[0]) * k;
     e.w[2] += (e.ctl.y * s.yaw * cm * (e.player && this.track ? 2.4 : 1) - e.w[2]) * k;
@@ -288,6 +288,7 @@ const G = {
   },
   playerControl(dt) {
     const P = this.player, K = Input.keys, inv = Input.invert ? -1 : 1, f = P.fwd();
+    P.hard = false;
     if (this.cobraAimT > 0 && this.cobraAim && this.cobraAim.live) {
       this.cobraAimT -= dt; const to = V.norm(V.sub(V.madd(this.cobraAim.p, this.cobraAim.vel, 0.4), P.p));
       this.steerTo(P, to, 0.8, 3, 1.4); Input.aimYaw = Math.atan2(to[0], -to[2]); Input.aimPitch = Math.asin(clamp(to[1], -1, 1)); Input.aim = to;
@@ -311,16 +312,19 @@ const G = {
     if (Input.stick) {
       // phone stick: up/down = pitch (hold for a loop), left/right = banked turn
       const sx = Math.abs(Input.stickX) < 0.12 ? 0 : Input.stickX, sy = Math.abs(Input.stickY) < 0.12 ? 0 : Input.stickY;
+      P.hard = Math.abs(sy) > 0.75;
       if (sx || sy) this.manual(P, sx, sy * inv, 0.8); else level();
       this.resetAim();
     } else if (ky || kx) {
       // keyboard: W/S = pitch rate (hold W: 180° after ~2.5 s, full loop ~5 s), A/D = banked turn
+      P.hard = ky !== 0; // W/S = deliberate hard pull; A/D alone = normal turn
       this.manual(P, kx, ky * inv, 0.72);
       this.resetAim();
     } else if (Input.mode === 'mouse' && Input.locked) {
       // War Thunder style: mouse moves the aim marker, aircraft follows it
       let a = [Math.sin(Input.aimYaw) * Math.cos(Input.aimPitch), Math.sin(Input.aimPitch), -Math.cos(Input.aimYaw) * Math.cos(Input.aimPitch)];
       const ang = Math.acos(clamp(V.dot(a, f), -1, 1)), lim = 1.0;
+      P.hard = ang > 0.45; // big aim correction = hard maneuver
       if (ang > lim) { a = V.norm(V.lerp(f, a, lim / ang)); Input.aimYaw = Math.atan2(a[0], -a[2]); Input.aimPitch = Math.asin(clamp(a[1], -1, 1)); }
       Input.aim = a;
       this.steerTo(P, a, 0.8, 3, 1.4);
@@ -340,7 +344,7 @@ const G = {
     if (Main.save.assist && !Input.lookActive && this.trackBreak <= 0) {
       const firing = Input.lmb || K.Space || Input.fireTouch;
       const ref = Input.mode === 'mouse' && Input.locked && !Input.touchUI ? Input.aim : f;
-      if (firing || (Input.touchUI && Main.save.autofire)) {
+      if (firing) {
         const tr = this.trackTarget(P, ref);
         if (tr) {
           this.track = tr.e; this.steerTo(P, tr.dir, 0.9, 3.4, 1.4);
@@ -888,7 +892,7 @@ const G = {
       // gun with aim assist
       P.gunCD -= dt; P.flareCD -= dt;
       this.assist = this.assistAim(P);
-      const auto = Input.touchUI && Main.save.autofire && this.assist;
+      const auto = false;
       const firing = (Input.lmb || Input.keys.Space || Input.fireTouch || auto) && !this.overheat && this.gloc <= 0 && P.ammo > 0 && !P.onGround;
       if ((Input.lmb || Input.keys.Space || Input.fireTouch) && P.ammo <= 0) Radio.say('noAmmo');
       if (firing && P.gunCD <= 0) {
@@ -916,7 +920,7 @@ const G = {
       if (P.gear && !P.onGround && P.p[1] > World.ABH + 400 && P.speed > 150) Radio.say('gearUpWarn');
       { const fN = P.fwd(); const om = this.cobra ? 0.4 : this.prevF ? Math.acos(clamp(V.dot(fN, this.prevF), -1, 1)) / Math.max(dt, 1e-3) : 0; this.prevF = fN;
         this.omega = lerp(this.omega || 0, om, Math.min(1, dt * 6)); }
-      this.gload = clamp(1 + this.omega * P.speed / 9.8, -3, 12);
+      this.gload += (clamp(P.g || 1, -3, 12) - this.gload) * Math.min(1, dt * 6); // smoothed physical normal load
       // flight warnings (РИ)
       const ag = P.p[1] - World.ground(P.p[0], P.p[2]);
       this.lowAlt = !P.dead && !P.onGround && !(P.gear && this.nearBase) && (this.autoPull || ag < 130 || (ag < 320 && P.vel[1] < -25));
@@ -924,9 +928,13 @@ const G = {
       else if (P.speed < 100 && !P.gear && !P.onGround) Radio.say(Math.abs(P.w[0]) > 0.8 ? 'aoa' : 'speed');
       const gl = this.gload;
       if (this.gloc <= 0) {
-        if (gl > 7) this.gStress += (gl - 7) * dt * 0.06 * (1 + 1.5 * (1 - P.mod.ck / P.mmax.ck)); else this.gStress = Math.max(0, this.gStress - dt * (gl < 4.5 ? 0.3 : 0.1));
-        if (this.gStress > 0.5) Radio.say('overg');
-        if (this.gStress > 0.4) { this.breathT -= dt; if (this.breathT <= 0) { this.breathT = 1.1 - this.gStress * 0.5; Snd.noise(0.35, 900, 400, 0.12 + this.gStress * 0.15, 'bandpass', 1.2); } }
+        // pilot fatigue: grows with time spent at high G, recovers slowly -> repeated hard maneuvers hurt, single turns don't
+        if (gl > 7) this.gFat = Math.min(1, (this.gFat || 0) + dt * 0.05 * (gl - 6) / 3); else if (gl < 5) this.gFat = Math.max(0, (this.gFat || 0) - dt * 0.022);
+        const wound = 1 + 1.5 * (1 - P.mod.ck / P.mmax.ck);
+        if (gl > 7.5) this.gStress += (gl - 7.5) * dt * 0.016 * (1 + 2.4 * (this.gFat || 0)) * wound;
+        else this.gStress = Math.max(0, this.gStress - dt * (gl < 5 ? 0.35 : 0.12));
+        if (this.gStress > 0.55) Radio.say('overg');
+        if (this.gStress > 0.45) { this.breathT -= dt; if (this.breathT <= 0) { this.breathT = 1.1 - this.gStress * 0.5; Snd.noise(0.35, 900, 400, 0.12 + this.gStress * 0.15, 'bandpass', 1.2); } }
         if (this.gStress >= 1) { this.gloc = 3; this.gStress = 1; this.msg(T('glocTxt'), '#ff6a6a', 3); Radio.say('gloc'); Snd.gun(false); }
       }
       if (this.outT > 0) Radio.say('bounds');
