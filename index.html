@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Нить — дроны на передовой</title>
+<meta name="theme-color" content="#0b0e09">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 fill=%22%230b0e09%22/%3E%3Cg stroke=%22%23ffb21e%22 stroke-width=%223%22%3E%3Cpath d=%22M7 7l18 18M25 7L7 25%22/%3E%3C/g%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%224%22 fill=%22%23ece8da%22/%3E%3C/svg%3E">
+<meta name="description" content="Военная игра про дроны: управляйте FPV, бомбером или крылом под РЭБ, разрушайте технику и дома по кускам — или возьмите автомат и сбивайте чужие дроны. Огромная карта: посёлок, военная база, окопы и промзона.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://sad.adsgram.ai/js/sad.min.js"></script>
+<style>
+  :root{
+    --bg:#0b0e09;--ink:#ece8da;--mute:rgba(236,232,218,.58);--dim:rgba(236,232,218,.36);
+    --line:rgba(200,185,138,.2);--line2:rgba(200,185,138,.42);
+    --khaki:#c8b98a;--amber:#ffb21e;--red:#ff4b3a;--olive:#7d8c4e;--green:#9fd36a;
+    --panel:rgba(12,15,10,.86);
+    --cut:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans",sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+  canvas#view,canvas#osd{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #osd{pointer-events:none;z-index:2}
+  .screen{position:fixed;inset:0;z-index:5;display:none;padding:max(18px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));overflow:auto}
+  .screen.on{display:flex}
+  .shade{background:radial-gradient(120% 90% at 70% 40%,rgba(8,10,6,.1),rgba(8,10,6,.8) 70%),linear-gradient(90deg,rgba(8,10,6,.9) 0%,rgba(8,10,6,.5) 42%,rgba(8,10,6,.12) 75%)}
+  body:not(.flying)::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.02) 0 1px,transparent 1px 3px);z-index:3}
+  h1,h2,h3{font-family:"Russo One",sans-serif;font-weight:400;letter-spacing:.06em;text-transform:uppercase}
+  h1{font-size:clamp(64px,12vw,128px);line-height:.85;letter-spacing:.14em;color:var(--ink);text-shadow:0 0 40px rgba(0,0,0,.6)}
+  h1 b{color:var(--amber);font-weight:400}
+  h2{font-size:24px;margin-bottom:14px}
+  .kick{font:700 11px "JetBrains Mono",monospace;letter-spacing:.32em;color:var(--amber);display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .kick::before{content:"";width:8px;height:8px;background:var(--red);box-shadow:0 0 12px var(--red);animation:blink 1.2s steps(2) infinite}
+  @keyframes blink{50%{opacity:.2}}
+  @keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  .btn{display:block;width:100%;margin:6px 0;padding:13px 16px;border:1px solid var(--line2);background:rgba(200,185,138,.06);color:var(--ink);font:700 12px/1.2 "IBM Plex Sans",sans-serif;letter-spacing:.16em;text-transform:uppercase;cursor:pointer;clip-path:var(--cut);transition:background .15s,border-color .15s,color .15s,transform .1s}
+  .btn:hover{background:rgba(200,185,138,.14);border-color:var(--khaki)}
+  .btn:active{transform:scale(.985)}
+  .btn.main{background:linear-gradient(180deg,#ffc24a,#d98a0c);color:#1a1204;border-color:#ffd27a;font-family:"Russo One",sans-serif;font-weight:400;font-size:15px;letter-spacing:.14em}
+  .btn.main:hover{background:linear-gradient(180deg,#ffd06a,#e99a1c)}
+  .btn.ad{background:rgba(125,140,78,.22);border-color:rgba(159,211,106,.5);color:#dff0c8}
+  .btn.trial{margin-top:6px;font-size:10px;padding:8px 6px;width:100%}
+  .btn:disabled{opacity:.38;cursor:default}
+  [hidden]{display:none!important}
+  .btn.small{width:auto;display:inline-block;margin:0;padding:8px 14px;font-size:11px;letter-spacing:.1em}
+  .panel{margin:auto;width:min(460px,100%);background:var(--panel);border:1px solid var(--line);padding:22px;clip-path:var(--cut);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);animation:fade .25s ease both;position:relative}
+  .panel::before{content:"";position:absolute;left:0;top:0;width:60px;height:3px;background:var(--amber)}
+  .top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px}
+  .top .t{font:400 18px "Russo One",sans-serif;letter-spacing:.1em;text-transform:uppercase}
+  .coins{font:700 14px "JetBrains Mono",monospace;color:var(--amber)}
+  .coins::before{content:"◆ ";font-size:11px}
+  .note{font-size:12px;color:var(--mute);line-height:1.45;margin:6px 0}
+  .row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:14px}
+  .row b{font-family:"JetBrains Mono",monospace;color:var(--khaki)}
+  #menu{align-items:flex-end}
+  #menu .shell{width:min(560px,100%);animation:rise .6s ease both}
+  #menu .tag{margin:14px 0 22px;max-width:30em;font-size:15px;line-height:1.5;color:var(--mute)}
+  .modes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+  .mode{position:relative;text-align:left;padding:16px 16px 14px;border:1px solid var(--line2);background:linear-gradient(160deg,rgba(255,178,30,.14),rgba(12,15,10,.72));color:var(--ink);cursor:pointer;clip-path:var(--cut);min-height:120px;display:flex;flex-direction:column;justify-content:flex-end;transition:border-color .15s,transform .15s}
+  .mode:hover{border-color:var(--amber);transform:translateY(-2px)}
+  .mode.sol{background:linear-gradient(160deg,rgba(125,140,78,.26),rgba(12,15,10,.72))}
+  .mode .ic{position:absolute;top:12px;right:14px;font:700 10px "JetBrains Mono",monospace;letter-spacing:.2em;color:var(--amber)}
+  .mode.sol .ic{color:var(--green)}
+  .mode h3{font-size:19px;letter-spacing:.06em;margin-bottom:5px}
+  .mode p{font-size:12px;color:var(--mute);line-height:1.4}
+  .links{display:flex;flex-wrap:wrap;gap:6px 16px;margin:4px 0 12px}
+  .links .btn{width:auto;margin:0;padding:4px 0;border:0;background:none;clip-path:none;color:var(--mute);letter-spacing:.12em;font-size:11px}
+  .links .btn:hover{color:var(--amber)}
+  .bar{display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--mute)}
+  .bar b{font-family:"JetBrains Mono",monospace;color:var(--ink)}
+  .tasks{margin:12px 0;padding:12px 14px 6px;border:1px solid var(--line);background:rgba(10,12,8,.72);clip-path:var(--cut)}
+  .tasks h4{font:700 10px "JetBrains Mono",monospace;letter-spacing:.24em;color:var(--khaki);margin-bottom:6px}
+  .task{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:6px 0;font-size:12.5px}
+  .tk-t{position:relative;padding-bottom:6px}
+  .tk-t i{position:absolute;left:0;bottom:0;height:2px;background:var(--amber)}
+  .tk-n,.tk-r{font:700 11px "JetBrains Mono",monospace;color:var(--mute)}
+  .tk-r{color:var(--amber)}
+  .task.claimed{opacity:.4}
+  .btn.claim{margin:0;padding:5px 10px;width:auto;background:var(--amber);color:#1a1204;border-color:#ffd27a}
+  .wide{width:min(1120px,100%)}
+  .dgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:18px}
+  @media(max-width:860px){.dgrid{grid-template-columns:1fr}}
+  .lab{font:700 10px "JetBrains Mono",monospace;letter-spacing:.24em;color:var(--khaki);margin:14px 0 8px;display:block}
+  .lab:first-child{margin-top:0}
+  .maps{display:grid;gap:6px}
+  .mapb{display:grid;grid-template-columns:1fr auto;gap:2px 10px;text-align:left;padding:10px 14px;border:1px solid var(--line);background:rgba(200,185,138,.04);color:var(--ink);cursor:pointer;clip-path:var(--cut)}
+  .mapb:hover{border-color:var(--khaki)}
+  .mapb.sel{border-color:var(--amber);background:rgba(255,178,30,.1)}
+  .mapb b{font:400 14px "Russo One",sans-serif;letter-spacing:.06em;text-transform:uppercase}
+  .mapb small{grid-column:1/3;font-size:11.5px;color:var(--mute);line-height:1.35}
+  .mapb em{font:700 11px "JetBrains Mono",monospace;font-style:normal;color:var(--amber)}
+  .seg{display:flex;gap:6px}
+  .seg .btn{flex:1;margin:0;padding:10px 8px;font-size:11px}
+  .seg .btn.sel,.tabs .btn.sel{border-color:var(--amber);background:rgba(255,178,30,.16);color:#fff}
+  #d-map{width:100%;aspect-ratio:1;display:block;border:1px solid var(--line2);background:#0a0c08}
+  .loadout{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);margin:0 0 8px;clip-path:var(--cut);background:rgba(10,12,8,.6)}
+  .loadout svg{width:64px;height:46px;flex:none}
+  .loadout div{flex:1;font-size:12px;color:var(--mute)}
+  .loadout b{display:block;font:400 14px "Russo One",sans-serif;color:var(--ink);letter-spacing:.06em;text-transform:uppercase}
+  .tabs{display:flex;gap:6px;margin-bottom:14px}
+  .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  @media(max-width:1000px){.cards{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:560px){.cards{grid-template-columns:1fr}}
+  .card{border:1px solid var(--line);background:rgba(200,185,138,.035);padding:14px;clip-path:var(--cut);display:flex;flex-direction:column}
+  .card.sel{border-color:var(--amber);box-shadow:inset 0 0 0 1px rgba(255,178,30,.3)}
+  .card h3{font-size:15px;letter-spacing:.06em}
+  .card .ico{width:100%;height:80px;margin:6px 0}
+  .card p{font-size:12px;color:var(--mute);line-height:1.4;min-height:3.4em;margin-bottom:8px}
+  .card .btn{margin-top:auto}
+  .chip{font:700 9px "JetBrains Mono",monospace;letter-spacing:.16em;color:#1a1204;background:var(--amber);padding:3px 6px}
+  .hd{display:flex;justify-content:space-between;align-items:center;gap:6px}
+  .specs{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;font-size:10.5px;color:var(--mute);margin-bottom:10px}
+  .meter{display:block;height:4px;background:rgba(255,255,255,.08)}
+  .meter b{display:block;height:100%;background:linear-gradient(90deg,var(--olive),var(--amber))}
+  .specs em{font:700 11px "JetBrains Mono",monospace;font-style:normal;color:var(--ink)}
+  .wh{font:700 10px "JetBrains Mono",monospace;letter-spacing:.08em;color:var(--amber);margin-bottom:8px}
+  .btn.buy{color:var(--amber);border-color:rgba(255,178,30,.55)}
+  .pips{display:flex;gap:4px}.pips i{width:14px;height:5px;background:rgba(255,255,255,.12)}.pips i.on{background:var(--amber)}
+  #o-stars{display:flex;justify-content:center;gap:10px;margin:2px 0 10px}
+  #o-stars i{font-style:normal;font-size:36px;color:rgba(255,255,255,.12)}
+  #o-stars i.on{color:var(--amber);text-shadow:0 0 22px rgba(255,178,30,.5);animation:pop .4s cubic-bezier(.2,1.6,.4,1) both}
+  @keyframes pop{from{transform:scale(.2);opacity:0}to{transform:none;opacity:1}}
+  .big{text-align:center;font:800 52px/1 "JetBrains Mono",monospace;margin:4px 0}
+  .cap{text-align:center;font:700 10px "JetBrains Mono",monospace;letter-spacing:.26em;color:var(--khaki)}
+  .kv{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:14px 0 8px}
+  .kv div{padding:10px 6px;border:1px solid rgba(255,255,255,.07);text-align:center;background:rgba(255,255,255,.03)}
+  .kv small{display:block;font:700 9px "JetBrains Mono",monospace;letter-spacing:.14em;color:var(--mute);margin-bottom:4px}
+  .kv b{font:700 16px "JetBrains Mono",monospace}
+  .kv .gold b{color:var(--amber)}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.row2 .btn{margin:4px 0}
+  .keys{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;align-items:center;font-size:12.5px;color:var(--mute);margin:8px 0 12px}
+  .keys kbd{font:700 11px "JetBrains Mono",monospace;color:var(--ink);padding:3px 7px;border:1px solid rgba(255,255,255,.22);border-bottom-width:2px;white-space:nowrap;justify-self:start}
+  .htabs{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:700px){.htabs{grid-template-columns:1fr}}
+  .htabs h3{font-size:14px;color:var(--amber);margin-bottom:6px}
+  #load{align-items:center;justify-content:center;background:var(--bg)}
+  #load .sub{font:700 11px "JetBrains Mono",monospace;letter-spacing:.3em;color:var(--khaki);margin-top:16px;text-align:center}
+  #busy{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:rgba(8,10,6,.82);font:700 12px "JetBrains Mono",monospace;letter-spacing:.3em;color:var(--amber)}
+  #busy.on{display:flex}
+  #toast{position:fixed;left:50%;top:11%;transform:translateX(-50%);z-index:30;background:rgba(14,18,12,.96);border:1px solid var(--amber);color:#fff;padding:11px 18px;font-weight:600;display:none;max-width:90vw;text-align:center;clip-path:var(--cut)}
+  #toast.on{display:block;animation:fade .2s}
+  #net{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(8,10,7,.94);padding:24px;text-align:center}
+  #net[hidden]{display:none}
+  #net h2{font:400 34px "Russo One",sans-serif;letter-spacing:.08em;color:var(--amber);margin-bottom:12px}
+  #net p{color:var(--mute);max-width:420px;margin:0 auto 18px;line-height:1.5}
+  #ag-box[hidden]{display:none}
+  .ag-task{display:block;--adsgram-task-font-size:14px;--adsgram-task-icon-size:44px;--adsgram-task-icon-title-gap:12px;--adsgram-task-icon-border-radius:6px;--adsgram-task-button-width:110px;color:var(--ink)}
+  .ag-rew{color:var(--amber);font:700 12px "JetBrains Mono",monospace}
+  .ag-btn{display:flex;align-items:center;justify-content:center;height:36px;padding:0 12px;font:700 12px "JetBrains Mono",monospace;letter-spacing:.08em;background:var(--amber);color:#14110a;clip-path:var(--cut);cursor:pointer}
+  .ag-claim{background:var(--green)}
+  .ag-done{background:rgba(236,232,218,.16);color:var(--mute)}
+  #conflict{position:fixed;left:12px;right:12px;bottom:12px;z-index:40;background:#1a1d14;border:1px solid var(--amber);padding:12px}
+  #err{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;text-align:center;padding:24px;background:var(--bg)}
+  #g-pause{position:fixed;top:max(14px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));z-index:6;display:none;width:42px;height:42px;border:1px solid var(--line2);background:rgba(10,12,8,.6);color:#fff;font:700 13px "JetBrains Mono",monospace;cursor:pointer;clip-path:var(--cut)}
+  body.flying #g-pause{display:block}
+  body.flying #view,body.flying #osd{cursor:none}
+  #touch{position:fixed;inset:0;z-index:4;display:none;pointer-events:none}
+  body.touch.flying #touch{display:block}
+  .zone{position:absolute;bottom:0;top:18%;width:44%;pointer-events:auto;touch-action:none}
+  #zL{left:0}#zR{right:0}
+  .base{position:absolute;width:118px;height:118px;margin:-59px 0 0 -59px;border-radius:50%;border:2px solid rgba(255,255,255,.3);background:rgba(0,0,0,.2);display:none}
+  .knob{position:absolute;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(255,255,255,.42);display:none}
+  .tb{position:absolute;pointer-events:auto;width:60px;height:60px;border:1px solid rgba(200,185,138,.45);background:rgba(10,12,8,.6);color:#fff;font:700 9px "IBM Plex Sans",sans-serif;letter-spacing:.02em;clip-path:var(--cut);display:none}
+  .tb.big{width:84px;height:84px;background:rgba(200,80,20,.75);border-color:#ffc08a;font-size:12px}
+  .tb.on{background:rgba(255,178,30,.5)}
+  .tb:active{transform:scale(.94)}
+  body.m-drone .tb.d,body.m-soldier .tb.s{display:block}
+  body.m-soldier:not(.has-jam) .tb[data-act=jam]{display:none}
+  body.m-drone.no-fire .tb[data-act=fire]{display:none}
+  .cycle{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--line);background:rgba(0,0,0,.25);font:500 12px "IBM Plex Sans",sans-serif;color:var(--mute);margin-bottom:12px}
+  .cycle i{width:26px;height:8px;display:block}.cycle .c-day{background:linear-gradient(90deg,#f6c26b,#8fc3ff)}.cycle .c-night{background:linear-gradient(90deg,#24345c,#0b1020)}
+  #feed{position:fixed;right:18px;top:178px;width:min(300px,40vw);display:none;flex-direction:column;gap:6px;pointer-events:none;z-index:6}
+  body.flying #feed{display:flex}
+  .fi{display:grid;grid-template-columns:22px 1fr auto;align-items:center;gap:8px;padding:7px 10px 7px 8px;background:linear-gradient(90deg,rgba(8,10,7,.82),rgba(8,10,7,.6));border-left:3px solid var(--amber);clip-path:polygon(0 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%);font:600 12.5px "IBM Plex Sans",sans-serif;color:#f1eee2;animation:fin .25s ease-out;transition:opacity .6s}
+  .fi.old{opacity:0}
+  .fi b{font:800 14px "JetBrains Mono",monospace;color:var(--amber);white-space:nowrap}
+  .fi svg{width:20px;height:20px}
+  .fi.drone{border-color:#ff5a3c}.fi.drone b{color:#ffcf5a;font-size:16px}
+  .fi.miss{border-color:#666;color:#bbb}.fi.miss b{color:#999}
+  .fi.hit{border-color:#c8b98a}
+  @keyframes fin{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
+  #o-best{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:0 0 12px}
+  #o-best span{font:600 12px "IBM Plex Sans",sans-serif;padding:4px 8px;border:1px solid var(--line);background:rgba(0,0,0,.3)}
+  .fi:nth-child(n+5){display:none}
+  body.touch #feed{top:118px;left:12px;right:auto;width:min(260px,34vw);gap:4px;opacity:.92}
+  body.touch .fi{font-size:10.5px;padding:3px 7px;grid-template-columns:16px 1fr auto}
+  body.touch .fi b{font-size:12px}body.touch .fi svg{width:15px;height:15px}
+  body.touch .fi:nth-child(n+4){display:none}
+  @media(max-height:560px){
+    #menu .shell{max-height:100%;overflow:auto}
+    h1{font-size:64px}
+    #menu .tag{margin:8px 0 12px;font-size:13px}
+    .mode{min-height:92px;padding:12px}
+  }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<canvas id="osd"></canvas>
+<div id="load" class="screen on"><div><h1>НИ<b>ТЬ</b></h1><p class="sub" id="load-t">РАЗВЁРТЫВАНИЕ…</p></div></div>
+<div id="menu" class="screen shade"><div class="shell">
+  <div class="kick">ДРОНЫ · ПЕРЕДОВАЯ · РЭБ</div>
+  <h1>НИ<b>ТЬ</b></h1>
+  <p class="tag">Симулятор на карте 1,6 × 1,6 км. Ведите FPV-камикадзе, бомбер или крыло сквозь помехи и огонь с земли — или возьмите автомат и сбивайте чужие дроны, которые всё время бьют по домам. Каждые 25 минут карта восстанавливается.</p>
+  <div class="modes">
+    <button class="mode" data-start="drone"><span class="ic">ОПЕРАТОР</span><h3>Оператор дрона</h3><p>Ручное управление, контактная БЧ. Пехота стреляет по дрону.</p></button>
+    <button class="mode sol" data-start="soldier"><span class="ic">ПВО</span><h3>Стрелок</h3><p>Автомат против FPV, бомберов и разведчиков в небе.</p></button>
+  </div>
+  <div class="tasks"><h4>ЗАДАЧИ ДНЯ</h4><div id="m-tasks"></div></div>
+  <div class="tasks" id="ag-box" hidden><h4>ЗАДАНИЕ ПАРТНЁРА</h4>
+    <adsgram-task data-block-id="task-64407" class="ag-task" id="ag-task">
+      <span slot="reward" class="ag-rew">+250 монет</span>
+      <div slot="button" class="ag-btn">ВЫПОЛНИТЬ</div>
+      <div slot="claim" class="ag-btn ag-claim">ЗАБРАТЬ</div>
+      <div slot="done" class="ag-btn ag-done">ГОТОВО</div>
+    </adsgram-task>
+  </div>
+  <div class="links">
+    <button class="btn" id="b-shop">Магазин</button>
+    <button class="btn" id="b-up">Мастерская</button>
+    <button class="btn" id="b-rec">Рекорды</button>
+    <button class="btn" id="b-set">Настройки</button>
+    <button class="btn" id="b-help">Как играть</button>
+  </div>
+  <button class="btn ad small" id="b-coins">+80 монет за рекламу</button>
+  <button class="btn small" id="b-login" hidden>Сохранить в аккаунте</button>
+  <div class="bar" style="margin-top:12px"><span class="coins" id="m-coins">0</span><span>Дрон <b id="m-drone"></b></span><span>Оружие <b id="m-gun"></b></span></div>
+  <p class="note" id="m-pilot"></p>
+</div></div>
+<div id="deploy" class="screen shade"><div class="panel wide">
+  <div class="top"><button class="btn small" id="b-dback">Назад</button><span class="t" id="d-title">Вылет</span><span class="coins" id="d-coins">0</span></div>
+  <div class="dgrid">
+    <div>
+      <span class="lab">ТОЧКА СТАРТА</span>
+      <div class="maps" id="d-maps"></div>
+      <span class="lab">СЕЗОН</span>
+      <div class="seg" id="d-season"><button class="btn" data-season="summer">Лето</button><button class="btn" data-season="autumn">Осень</button><button class="btn" data-season="winter">Зима</button></div>
+      <span class="lab">СУТКИ</span>
+      <div class="cycle"><i class="c-day"></i><i class="c-night"></i><span>Старт утром · 10 мин день · 10 мин ночь · ночью монеты ×1,3</span></div>
+      <span class="lab">СНАРЯЖЕНИЕ</span>
+      <div class="loadout" id="d-load"></div>
+      <button class="btn small" id="b-dshop">Сменить в магазине</button>
+    </div>
+    <div>
+      <canvas id="d-map" width="512" height="512"></canvas>
+      <p class="note" id="d-info"></p>
+      <p class="note" id="d-trial" style="color:var(--amber)"></p>
+      <button class="btn ad small" id="b-boost">▶ Монеты ×2 на 5 минут боя за рекламу</button>
+      <button class="btn main" id="b-go">В бой</button>
+    </div>
+  </div>
+</div></div>
+<div id="shop" class="screen shade"><div class="panel wide" style="width:min(1200px,100%)">
+  <div class="top"><button class="btn small" id="b-sback2">Назад</button><span class="t">Магазин</span><span class="coins" id="s-coins">0</span></div>
+  <div class="tabs" id="s-tabs"><button class="btn small" data-tab="drones">Дроны</button><button class="btn small" data-tab="guns">Оружие</button><button class="btn small" data-tab="gear">Снаряжение</button></div>
+  <div class="cards" id="s-cards"></div>
+</div></div>
+<div id="ups" class="screen shade"><div class="panel wide" style="width:min(820px,100%)">
+  <div class="top"><button class="btn small" id="b-uback">Назад</button><span class="t">Мастерская</span><span class="coins" id="u-coins">0</span></div>
+  <p class="note" style="margin:-6px 0 12px">Улучшения действуют на все дроны оператора.</p>
+  <div class="cards" id="u-cards" style="grid-template-columns:repeat(2,1fr)"></div>
+</div></div>
+<div id="recs" class="screen shade"><div class="panel" style="width:min(560px,100%)"><h2>Рекорды</h2><div id="r-list"></div><button class="btn" id="b-rback">Назад</button></div></div>
+<div id="sets" class="screen shade"><div class="panel">
+  <h2>Настройки</h2>
+  <div class="row"><span>Звук</span><button class="btn small" id="o-sound"></button></div>
+  <div class="row"><span>Инверсия по вертикали</span><button class="btn small" id="o-inv"></button></div>
+  <div class="row"><span>Чувствительность</span><button class="btn small" id="o-sens"></button></div>
+  <div class="row"><span>Обзор камеры</span><button class="btn small" id="o-fov"></button></div>
+  <div class="row"><span>Графика</span><button class="btn small" id="o-q"></button></div>
+  <p class="note">Графика применяется со следующего запуска.</p>
+  <button class="btn" id="b-sback">Назад</button>
+</div></div>
+<div id="help" class="screen shade"><div class="panel" style="width:min(760px,100%)">
+  <h2>Как играть</h2>
+  <div class="htabs">
+    <div>
+      <h3>Оператор дрона</h3>
+      <div class="keys">
+        <kbd>Мышь</kbd><span>нос дрона — полностью вручную, сам он не выравнивается</span>
+        <kbd>W / S</kbd><span>газ (колесо мыши тоже)</span>
+        <kbd>Пробел / Shift</kbd><span>вверх / вниз</span>
+        <kbd>A / D</kbd><span>поворот</span>
+        <kbd>ЛКМ / F</kbd><span>сброс бомбы (у FPV и крыла БЧ контактная)</span>
+        <kbd>V · M · T</kbd><span>вид · карта · чёрно-белый режим (светятся только техника, люди и дроны)</span>
+      </div>
+      <p class="note"><b style="color:var(--amber)">Монеты за цели:</b> чужие дроны 30–70 (перехват тараном ×1,5) · техника 10–26 · постройки 3–25 · пехота 5 · попадание без уничтожения 2–3. Ночью ×1,3, серия попаданий до ×2. Всё, что вы уничтожили, видно в ленте справа.</p>
+      <p class="note">FPV взрывается только от удара — кнопкой его не подорвать. Пехота стреляет по дрону, если подлететь ближе 85 м, но мажет; на скорости попадают реже. РЭБ рвёт картинку и управление; «НЕТ СИГНАЛА» дольше 1,6 с — дрон потерян. Чужой дрон можно перехватить тараном.</p>
+    </div>
+    <div>
+      <h3>Стрелок</h3>
+      <div class="keys">
+        <kbd>WASD</kbd><span>движение, Shift — бег, C — присесть</span>
+        <kbd>ЛКМ</kbd><span>огонь, ПКМ — прицел</span>
+        <kbd>R</kbd><span>перезарядка</span>
+        <kbd>E</kbd><span>ружьё РЭБ (если куплено)</span>
+        <kbd>Пробел</kbd><span>прыжок</span>
+      </div>
+      <p class="note">Чужие дроны летают всё время: одни бьют по домам, другие охотятся на вас. Слушайте жужжание и следите за красными метками у прицела. Стены укрывают от осколков, но взрывы их ломают. Карта восстанавливается каждые 25 минут.</p>
+    </div>
+  </div>
+  <button class="btn main" id="b-ok">Понятно</button>
+</div></div>
+<div id="pause" class="screen shade"><div class="panel">
+  <h2>Пауза</h2>
+  <div class="bar" id="p-stats" style="margin-bottom:12px"></div>
+  <button class="btn main" id="b-resume">Продолжить</button>
+  <button class="btn" id="b-bank">Завершить и забрать награду</button>
+  <div class="row2"><button class="btn" id="b-restart">Заново</button><button class="btn" id="b-pmenu">В меню</button></div>
+</div></div>
+<div id="over" class="screen shade"><div class="panel">
+  <h2 id="o-title" style="text-align:center">Вылет завершён</h2>
+  <div class="cap">ЗАРАБОТАНО МОНЕТ</div>
+  <div class="big" id="o-score">0</div>
+  <p class="note" id="o-rec" style="text-align:center;min-height:18px"></p>
+  <div id="o-best"></div>
+  <div class="kv">
+    <div><small id="o-l1">ЦЕЛИ</small><b id="o-v1">0</b></div>
+    <div><small id="o-l2">СЕРИЯ</small><b id="o-v2">0</b></div>
+    <div><small>ВРЕМЯ</small><b id="o-v3">0</b></div>
+    <div><small id="o-l4">ПОТЕРИ</small><b id="o-v4">0</b></div>
+    <div class="gold" style="grid-column:span 2"><small>НА СЧЁТ</small><b id="o-coins">0</b></div>
+  </div>
+  <button class="btn ad" id="b-revive">Ещё один борт за рекламу</button>
+  <button class="btn ad" id="b-double">Удвоить монеты за рекламу</button>
+  <button class="btn main" id="b-again">Снова в бой</button>
+  <button class="btn" id="b-omenu">В меню</button>
+</div></div>
+<div id="touch">
+  <div class="zone" id="zL"></div><div class="zone" id="zR"></div>
+  <div class="base" id="bL"></div><div class="knob" id="kL"></div>
+  <div class="base" id="bR"></div><div class="knob" id="kR"></div>
+  <button class="tb big d s" data-act="fire" style="right:96px;bottom:110px">ОГОНЬ</button>
+  <button class="tb d" data-act="up" style="right:16px;bottom:186px">ВВЕРХ</button>
+  <button class="tb d" data-act="down" style="right:16px;bottom:118px">ВНИЗ</button>
+  <button class="tb d" data-act="view" style="right:16px;bottom:254px">ВИД</button>
+  <button class="tb d" data-act="map" style="right:84px;bottom:254px">КАРТА</button>
+  <button class="tb d" data-act="thermal" style="right:152px;bottom:254px">КАМЕРА</button>
+  <button class="tb s" data-act="aim" style="right:16px;bottom:186px">ПРИЦЕЛ</button>
+  <button class="tb s" data-act="reload" style="right:16px;bottom:118px">ПЕРЕЗ.</button>
+  <button class="tb s" data-act="jump" style="right:16px;bottom:254px">ПРЫЖОК</button>
+  <button class="tb s" data-act="crouch" style="right:84px;bottom:254px">ПРИСЕСТЬ</button>
+  <button class="tb s" data-act="jam" style="right:152px;bottom:254px">РЭБ</button>
+</div>
+<button id="g-pause" type="button">II</button>
+<div id="feed"></div>
+<div id="busy">СТРОИМ КАРТУ…</div>
+<div id="toast"></div>
+<div id="conflict" hidden>Прогресс изменён на другом устройстве. Перезагрузите страницу, чтобы не потерять сохранения. <button class="btn small" id="b-reload">Перезагрузить</button></div>
+<div id="err"></div>
+<div id="net" hidden><div><h2>НЕТ СВЯЗИ</h2><p></p><button class="btn" id="b-net">Проверить снова</button></div></div>
+<script src="js/math.js?v=1"></script>
+<script src="js/render.js?v=1"></script>
+<script src="js/audio.js?v=1"></script>
+<script src="js/platform.js?v=1"></script>
+<script src="js/world.js?v=1"></script>
+<script src="js/war.js?v=1"></script>
+<script src="js/game.js?v=1"></script>
+<script src="js/main.js?v=1"></script>
+</body>
+</html>
